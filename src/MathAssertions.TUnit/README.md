@@ -53,8 +53,9 @@ The fluent surface, organized by adapter class:
 | Class | Coverage |
 |---|---|
 | `ScalarAssertions` | `IsApproximatelyEqualTo`, `IsAngleApproximatelyEqualTo` (degrees, wrapping at 360) and `IsCloseInUlpsTo` for `double` and `float`; `IsRelativelyAndAbsolutelyCloseTo`, `IsNonNegativeFinite`, `IsProbability`, `IsPercentage`, and `HasRoundtripIdentity` for `double` only. |
-| `VectorAssertions` | `IsApproximatelyEqualTo` for `Vector2`/`Vector3`/`Vector4`; `Vector3.HasMagnitudeApproximately`, `IsNormalized`. |
-| `QuaternionAssertions` | `IsApproximatelyEqualTo`, `IsRotationallyEquivalentTo` (SO(3) double-cover), `HasAxisAngleApproximately` (axis-angle form; v0.2.0+), `IsIdentity`, `IsNormalized`. |
+| `VectorAssertions` | `IsApproximatelyEqualTo` for `Vector2`/`Vector3`/`Vector4`; `Vector3.HasMagnitudeApproximately`, `IsNormalized` (a failure names the length; v0.7.0+). |
+| `TupleAssertions` *(v0.7.0+)* | `IsApproximatelyEqualTo` for `(x, y, z)` and `(x, y, z, w)` tuples of `double` (expected values of type `float`, `int` or `long` convert), compared in `double`: for a coordinate carried by a type that is not a `System.Numerics` vector. |
+| `QuaternionAssertions` | `IsApproximatelyEqualTo`, `IsRotationallyEquivalentTo` (SO(3) double-cover), `HasAxisAngleApproximately` (axis-angle form; v0.2.0+), `IsIdentity`, `IsNormalized` (a failure names the length; v0.7.0+). |
 | `PoseAssertions` | `(Vector3, Quaternion).IsPoseApproximatelyEqualTo` and `Matrix4x4.IsRigidTransformApproximatelyEqualTo`: pose / rigid-transform equality with separate position (Euclidean distance) and rotation (geodesic degrees) tolerances, plus a combined failure diagnostic (v0.4.0+). `rotationToleranceDegrees` is an angle, not a per-component quaternion delta; do not port a component epsilon into it (see the migration note in the main README). |
 | `MatrixAssertions` | `Matrix4x4.IsApproximatelyEqualTo` plus the full invariant surface: `IsSymmetric`, `IsOrthogonal`, `IsRotation` (proper rotation: orthogonal, last column `0, 0, 0, 1`, determinant +1), `IsIdentity`, `HasDeterminantApproximately`, `HasTraceApproximately`, `IsInvertible`. |
 | `PlaneAssertions` | `IsApproximatelyEqualTo`, `IsGeometricallyEquivalentTo` (sign-flip equivalence). |

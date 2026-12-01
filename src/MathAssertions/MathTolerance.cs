@@ -154,6 +154,53 @@ public static class MathTolerance
     }
 
     /// <summary>
+    /// Component-wise tolerance comparison for two <c>(x, y, z)</c> tuples of <see langword="double"/>, for a coordinate
+    /// carried by a type that is not a <see cref="System.Numerics"/> vector (a message or record with three
+    /// <see langword="double"/> fields). The components are compared in <see langword="double"/>, with no rounding to
+    /// <see langword="float"/>. A tuple of <see langword="float"/>, <see langword="int"/> or <see langword="long"/>
+    /// converts to this overload: there is no <see langword="float"/> one, which an integer tuple would otherwise pick and
+    /// round to <see langword="float"/>.
+    /// </summary>
+    /// <param name="a">First tuple.</param>
+    /// <param name="b">Second tuple.</param>
+    /// <param name="tolerance">Maximum allowed absolute difference per component.</param>
+    /// <returns>
+    /// <see langword="true"/> if every component is approximately equal under
+    /// <see cref="IsApproximatelyEqual(double, double, double)"/> semantics.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is NaN or negative.</exception>
+    public static bool IsApproximatelyEqual((double X, double Y, double Z) a, (double X, double Y, double Z) b, double tolerance)
+    {
+        ValidateTolerance(tolerance);
+
+        return IsApproximatelyEqual(a.X, b.X, tolerance)
+            && IsApproximatelyEqual(a.Y, b.Y, tolerance)
+            && IsApproximatelyEqual(a.Z, b.Z, tolerance);
+    }
+
+    /// <summary>
+    /// Component-wise tolerance comparison for two <c>(x, y, z, w)</c> tuples of <see langword="double"/>; see the
+    /// three-component overload.
+    /// </summary>
+    /// <param name="a">First tuple.</param>
+    /// <param name="b">Second tuple.</param>
+    /// <param name="tolerance">Maximum allowed absolute difference per component.</param>
+    /// <returns>
+    /// <see langword="true"/> if every component is approximately equal under
+    /// <see cref="IsApproximatelyEqual(double, double, double)"/> semantics.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is NaN or negative.</exception>
+    public static bool IsApproximatelyEqual((double X, double Y, double Z, double W) a, (double X, double Y, double Z, double W) b, double tolerance)
+    {
+        ValidateTolerance(tolerance);
+
+        return IsApproximatelyEqual(a.X, b.X, tolerance)
+            && IsApproximatelyEqual(a.Y, b.Y, tolerance)
+            && IsApproximatelyEqual(a.Z, b.Z, tolerance)
+            && IsApproximatelyEqual(a.W, b.W, tolerance);
+    }
+
+    /// <summary>
     /// Component-wise tolerance comparison for two <see cref="Quaternion"/> values across
     /// X, Y, Z, W. Distinguishes the quaternion <c>q</c> from <c>-q</c>; for rotational
     /// equivalence (where <c>q</c> and <c>-q</c> represent the same rotation), use
@@ -408,12 +455,22 @@ public static class MathTolerance
         if (T.IsInfinity(av) || T.IsInfinity(bv))
             return av == bv;
 
-        var larger = av >= bv ? av : bv;
-        var smaller = av >= bv ? bv : av;
-        if (typeof(T) == typeof(float) || typeof(T) == typeof(Half))
-            return double.CreateTruncating(larger) - double.CreateTruncating(smaller) <= double.CreateTruncating(tolerance);
-        return checked(larger - smaller) <= tolerance;
+        return av >= bv ? DifferenceWithin(av, bv, tolerance) : DifferenceWithin(bv, av, tolerance);
     }
+
+    /// <summary>Returns whether <paramref name="larger"/> minus <paramref name="smaller"/> is at most
+    /// <paramref name="tolerance"/>: in <see langword="double"/> for <see langword="float"/> and <see cref="Half"/>,
+    /// whose own subtraction can round or overflow, and in <typeparamref name="T"/>, checked, otherwise.</summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="larger">The larger value, finite.</param>
+    /// <param name="smaller">The smaller value, finite.</param>
+    /// <param name="tolerance">The tolerance.</param>
+    /// <returns><see langword="true"/> when the difference is within the tolerance.</returns>
+    private static bool DifferenceWithin<T>(T larger, T smaller, T tolerance)
+        where T : INumber<T>
+        => typeof(T) == typeof(float) || typeof(T) == typeof(Half)
+            ? double.CreateTruncating(larger) - double.CreateTruncating(smaller) <= double.CreateTruncating(tolerance)
+            : checked(larger - smaller) <= tolerance;
 
     /// <summary>
     /// ULP-distance equality for two doubles. Returns <see langword="true"/> when the two

@@ -142,6 +142,22 @@ namespace MathAssertions
         public static bool IsApproximatelyEqual(System.Numerics.Vector4 a, System.Numerics.Vector4 b, double tolerance) { }
         public static bool IsApproximatelyEqual(System.ReadOnlySpan<double> a, System.ReadOnlySpan<double> b, double tolerance) { }
         public static bool IsApproximatelyEqual(System.ReadOnlySpan<float> a, System.ReadOnlySpan<float> b, float tolerance) { }
+        public static bool IsApproximatelyEqual([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z"})] System.ValueTuple<double, double, double> a, [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z"})] System.ValueTuple<double, double, double> b, double tolerance) { }
+        public static bool IsApproximatelyEqual([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] System.ValueTuple<double, double, double, double> a, [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] System.ValueTuple<double, double, double, double> b, double tolerance) { }
         public static bool IsApproximatelyEqual(double a, double b, double tolerance) { }
         public static bool IsApproximatelyEqual(float a, float b, float tolerance) { }
         public static bool IsApproximatelyEqual<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> a, System.Numerics.Tensors.ReadOnlyTensorSpan<T> b, T tolerance)

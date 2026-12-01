@@ -42,32 +42,38 @@ public static class VectorAssertions
 
     /// <summary>
     /// Asserts the vector's magnitude is within <paramref name="tolerance"/> of
-    /// <paramref name="expected"/>.
+    /// <paramref name="expected"/>. A failure names the length (the magnitude), how far it is from the expected one, and the components.
     /// </summary>
     [GenerateAssertion(
         ExpectationMessage = "to have magnitude approximately {expected} within tolerance {tolerance}",
         InlineMethodBody = true)]
-    public static bool HasMagnitudeApproximately(this Vector3 value, double expected, double tolerance)
+    public static AssertionResult HasMagnitudeApproximately(this Vector3 value, double expected, double tolerance)
     {
         // Widen components to double before squaring so the magnitude is computed at full
         // precision; Vector3.Length() does the dot product and sqrt in float, which adds
         // arithmetic error that can defeat a tight tolerance at large coordinates.
         double x = value.X, y = value.Y, z = value.Z;
-        return MathTolerance.IsApproximatelyEqual(System.Math.Sqrt((x * x) + (y * y) + (z * z)), expected, tolerance);
+        var length = System.Math.Sqrt((x * x) + (y * y) + (z * z));
+        return MathTolerance.IsApproximatelyEqual(length, expected, tolerance)
+            ? AssertionResult.Passed
+            : AssertionResult.Failed(MathFailureMessage.Length(value, length, expected));
     }
 
     /// <summary>
     /// Asserts the vector is a unit vector (magnitude approximately <c>1</c>) within
-    /// <paramref name="tolerance"/>.
+    /// <paramref name="tolerance"/>. A failure names the length, how far it is from 1, and the components.
     /// </summary>
     [GenerateAssertion(
         ExpectationMessage = "to be a unit (normalized) vector within tolerance {tolerance}",
         InlineMethodBody = true)]
-    public static bool IsNormalized(this Vector3 value, double tolerance)
+    public static AssertionResult IsNormalized(this Vector3 value, double tolerance)
     {
         // Magnitude in double precision (see HasMagnitudeApproximately): Vector3.Length()'s
         // float arithmetic adds error that can spuriously fail a tight normalization tolerance.
         double x = value.X, y = value.Y, z = value.Z;
-        return MathTolerance.IsApproximatelyEqual(System.Math.Sqrt((x * x) + (y * y) + (z * z)), 1.0, tolerance);
+        var length = System.Math.Sqrt((x * x) + (y * y) + (z * z));
+        return MathTolerance.IsApproximatelyEqual(length, 1.0, tolerance)
+            ? AssertionResult.Passed
+            : AssertionResult.Failed(MathFailureMessage.Length(value, length, 1.0));
     }
 }

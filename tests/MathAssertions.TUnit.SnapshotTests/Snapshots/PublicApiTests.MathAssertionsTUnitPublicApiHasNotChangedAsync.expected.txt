@@ -137,7 +137,7 @@ namespace MathAssertions.TUnit
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to be the identity quaternion within tolerance {tolerance}", InlineMethodBody=true)]
         public static bool IsIdentity(this System.Numerics.Quaternion value, double tolerance) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to be a unit quaternion within tolerance {tolerance}", InlineMethodBody=true)]
-        public static bool IsNormalized(this System.Numerics.Quaternion value, double tolerance) { }
+        public static TUnit.Assertions.Core.AssertionResult IsNormalized(this System.Numerics.Quaternion value, double tolerance) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(InlineMethodBody=true)]
         public static TUnit.Assertions.Core.AssertionResult IsRotationallyEquivalentTo(this System.Numerics.Quaternion value, System.Numerics.Quaternion expected, double tolerance) { }
     }
@@ -214,10 +214,31 @@ namespace MathAssertions.TUnit
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to lie within {sigmas} sigmas of the sample mean", InlineMethodBody=false)]
         public static bool IsWithinSigmasOfMean(this double value, double[] sample, double sigmas) { }
     }
+    public static class TupleAssertions
+    {
+        [TUnit.Assertions.Attributes.GenerateAssertion(InlineMethodBody=true)]
+        public static TUnit.Assertions.Core.AssertionResult IsApproximatelyEqualTo([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z"})] this System.ValueTuple<double, double, double> value, [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z"})] System.ValueTuple<double, double, double> expected, double tolerance) { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(InlineMethodBody=true)]
+        public static TUnit.Assertions.Core.AssertionResult IsApproximatelyEqualTo([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] this System.ValueTuple<double, double, double, double> value, [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] System.ValueTuple<double, double, double, double> expected, double tolerance) { }
+    }
     public static class VectorAssertions
     {
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have magnitude approximately {expected} within tolerance {tolerance}", InlineMethodBody=true)]
-        public static bool HasMagnitudeApproximately(this System.Numerics.Vector3 value, double expected, double tolerance) { }
+        public static TUnit.Assertions.Core.AssertionResult HasMagnitudeApproximately(this System.Numerics.Vector3 value, double expected, double tolerance) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(InlineMethodBody=true)]
         public static TUnit.Assertions.Core.AssertionResult IsApproximatelyEqualTo(this System.Numerics.Vector2 value, System.Numerics.Vector2 expected, double tolerance) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(InlineMethodBody=true)]
@@ -225,7 +246,7 @@ namespace MathAssertions.TUnit
         [TUnit.Assertions.Attributes.GenerateAssertion(InlineMethodBody=true)]
         public static TUnit.Assertions.Core.AssertionResult IsApproximatelyEqualTo(this System.Numerics.Vector4 value, System.Numerics.Vector4 expected, double tolerance) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to be a unit (normalized) vector within tolerance {tolerance}", InlineMethodBody=true)]
-        public static bool IsNormalized(this System.Numerics.Vector3 value, double tolerance) { }
+        public static TUnit.Assertions.Core.AssertionResult IsNormalized(this System.Numerics.Vector3 value, double tolerance) { }
     }
 }
 namespace TUnit.Assertions.Extensions
@@ -764,6 +785,67 @@ namespace TUnit.Assertions.Extensions
     {
         public Triangle3D_IsDegenerate_Double_Assertion(TUnit.Assertions.Core.AssertionContext<MathAssertions.Geometry3D.Triangle3D> context, double tolerance) { }
         protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<MathAssertions.Geometry3D.Triangle3D> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    public static class TupleAssertions
+    {
+        public static TUnit.Assertions.Extensions.ValueTupleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDouble_Double_Assertion IsApproximatelyEqualTo([System.Runtime.CompilerServices.TupleElementNames(new string?[]?[] {
+                "X",
+                "Y",
+                "Z"})] this TUnit.Assertions.Core.IAssertionSource<System.ValueTuple<double, double, double>> source, [System.Runtime.CompilerServices.TupleElementNames(new string?[]?[] {
+                "X",
+                "Y",
+                "Z"})] System.ValueTuple<double, double, double> expected, double tolerance, [System.Runtime.CompilerServices.CallerArgumentExpression("expected")] string? expectedExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("tolerance")] string? toleranceExpression = null) { }
+        public static TUnit.Assertions.Extensions.ValueTupleDoubleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDoubleDouble_Double_Assertion IsApproximatelyEqualTo([System.Runtime.CompilerServices.TupleElementNames(new string?[]?[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] this TUnit.Assertions.Core.IAssertionSource<System.ValueTuple<double, double, double, double>> source, [System.Runtime.CompilerServices.TupleElementNames(new string?[]?[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] System.ValueTuple<double, double, double, double> expected, double tolerance, [System.Runtime.CompilerServices.CallerArgumentExpression("expected")] string? expectedExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("tolerance")] string? toleranceExpression = null) { }
+    }
+    [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+            "X",
+            "Y",
+            "Z",
+            "W"})]
+    public sealed class ValueTupleDoubleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDoubleDouble_Double_Assertion : TUnit.Assertions.Core.Assertion<System.ValueTuple<double, double, double, double>>
+    {
+        public ValueTupleDoubleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDoubleDouble_Double_Assertion([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] TUnit.Assertions.Core.AssertionContext<System.ValueTuple<double, double, double, double>> context, [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] System.ValueTuple<double, double, double, double> expected, double tolerance) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z",
+                "W"})] TUnit.Assertions.Core.EvaluationMetadata<System.ValueTuple<double, double, double, double>> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+            "X",
+            "Y",
+            "Z"})]
+    public sealed class ValueTupleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDouble_Double_Assertion : TUnit.Assertions.Core.Assertion<System.ValueTuple<double, double, double>>
+    {
+        public ValueTupleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDouble_Double_Assertion([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z"})] TUnit.Assertions.Core.AssertionContext<System.ValueTuple<double, double, double>> context, [System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z"})] System.ValueTuple<double, double, double> expected, double tolerance) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync([System.Runtime.CompilerServices.TupleElementNames(new string[] {
+                "X",
+                "Y",
+                "Z"})] TUnit.Assertions.Core.EvaluationMetadata<System.ValueTuple<double, double, double>> metadata) { }
         protected override string GetExpectation() { }
     }
     [System.Runtime.CompilerServices.TupleElementNames(new string[] {

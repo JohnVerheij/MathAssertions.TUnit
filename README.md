@@ -20,11 +20,11 @@ TUnit-native math assertion library for .NET. Covers tolerance comparisons (scal
 
 ## Status
 
-The framework-agnostic core is feature-complete across seven topical clusters and the TUnit adapter exposes a near-full fluent surface over `Assert.That(value).Method(...)`; the documented exception is `ReadOnlyTensorSpan<T>`, which is exposed only at the static `MathTolerance` level (see the carve-out note below the table). v0.2.0 adds rich per-component / per-cell delta rendering to every compound `IsApproximatelyEqualTo` failure message and ships `HasAxisAngleApproximately` for axis-angle-form quaternion rotation checks. Every fluent entry point is generated via TUnit's `[GenerateAssertion]` source generator and integrates directly into the existing `Assert.That(...)` pipeline. v0.3.0 adds the `MathAssertions.Render` namespace with `PoseRenderer`, a pure renderer that turns a position / orientation pose into deterministic, snapshot-friendly text for pinning via `SnapshotAssertions.TUnit`. v0.4.0 adds `IsPoseApproximatelyEqualTo` (and the `Matrix4x4` overload `IsRigidTransformApproximatelyEqualTo`), comparing a pose's position and orientation in one call with separate tolerances and a combined failure diagnostic. v0.5.0 makes the vector parallel check scale-invariant and adds `HasAngleBetweenApproximately` for vectors and `IsRotation` for matrices.
+The framework-agnostic core is feature-complete across seven topical clusters and the TUnit adapter exposes a near-full fluent surface over `Assert.That(value).Method(...)`; the documented exception is `ReadOnlyTensorSpan<T>`, which is exposed only at the static `MathTolerance` level (see the carve-out note below the table). v0.2.0 adds rich per-component / per-cell delta rendering to every compound `IsApproximatelyEqualTo` failure message and ships `HasAxisAngleApproximately` for axis-angle-form quaternion rotation checks. Every fluent entry point is generated via TUnit's `[GenerateAssertion]` source generator and integrates directly into the existing `Assert.That(...)` pipeline. v0.3.0 adds the `MathAssertions.Render` namespace with `PoseRenderer`, a pure renderer that turns a position / orientation pose into deterministic, snapshot-friendly text for pinning via `SnapshotAssertions.TUnit`. v0.4.0 adds `IsPoseApproximatelyEqualTo` (and the `Matrix4x4` overload `IsRigidTransformApproximatelyEqualTo`), comparing a pose's position and orientation in one call with separate tolerances and a combined failure diagnostic. v0.5.0 makes the vector parallel check scale-invariant and adds `HasAngleBetweenApproximately` for vectors and `IsRotation` for matrices. v0.7.0 adds tolerance on `(x, y, z)` and `(x, y, z, w)` tuples of `double`, and an `IsNormalized` or `HasMagnitudeApproximately` failure names the length.
 
 | Domain | Coverage |
 |---|---|
-| Tolerance primitives | Scalar / vector / quaternion / matrix / plane / complex / span / tensor `IsApproximatelyEqual`; ULP-distance equality; combined relative + absolute tolerance; finiteness, probability, percentage predicates; invertible-transformation roundtrip-identity |
+| Tolerance primitives | Scalar / vector / component tuple (v0.7.0+) / quaternion / matrix / plane / complex / span / tensor `IsApproximatelyEqual`; ULP-distance equality; combined relative + absolute tolerance; finiteness, probability, percentage predicates; invertible-transformation roundtrip-identity |
 | `System.Numerics` compounds | `Vector2`/`Vector3`/`Vector4` component-wise; `Quaternion` component-wise plus rotational equivalence (SO(3) double-cover); `Matrix4x4` element-wise; `Plane` component-wise plus geometric equivalence; `Complex`; `ReadOnlySpan<double>`/`<float>`; generic `ReadOnlyTensorSpan<T>` |
 | Sequences | Monotonicity (strict and non-strict), sortedness, boundedness with NaN-aware element check, arithmetic / geometric progressions, single-step Cauchy convergence, generic length predicates |
 | Statistics | Welford's mean + variance, median, percentile (overflow-safe), standard deviation, sum, sigma-bound checks |
@@ -179,6 +179,20 @@ var b = new Vector3(1.0001f, 2.0001f, 3.0001f);
 await Assert.That(a).IsApproximatelyEqualTo(b, tolerance: 1e-3);
 ```
 
+### Component tuples (v0.7.0+)
+
+| Entry point | Behavior |
+|---|---|
+| `IsApproximatelyEqualTo((x, y, z) expected, double tolerance)` / `((x, y, z, w) expected, ...)` | On a tuple of `double`: asserts every component is within `tolerance` of the corresponding component of `expected`, in `double`. For a coordinate carried by a type that is not a `System.Numerics` vector, such as a message with `double` fields, with no projection to a `float` vector. The failure names the components as `X`, `Y`, `Z`, `W`, whatever the tuple's own element names. |
+
+```csharp
+MyProtoPosition position = new() { X = 1.0000000001, Y = 2, Z = 3 };
+
+await Assert.That((position.X, position.Y, position.Z)).IsApproximatelyEqualTo((1.0, 2.0, 3.0), tolerance: 1e-9);
+```
+
+The actual tuple is all `double`; expected values of type `float`, `int` or `long` convert to `double` (a `long` beyond 2^53 rounds; a `decimal` does not convert), so `(1, 2, 3)` and `(1.5f, 2, 3)` both work, and there is no two-component form. A tuple of `float` components has no fluent overload: put them into a `Vector3` or `Vector4`, which hold them without rounding. In the static `MathTolerance.IsApproximatelyEqual`, a `float`, `int` or `long` tuple converts to the `double` overload, so no value is rounded to `float` (a `long` beyond 2^53 rounds to `double`).
+
 ### Quaternion rotational equivalence
 
 ```csharp
@@ -238,7 +252,7 @@ await Assert.That(ToNumerics(actual))
         positionTolerance: 1e-3, rotationToleranceDegrees: 0.5);
 ```
 
-The cast to `float` loses precision, so distinct `double` positions can become the same `Vector3`: `16777216` and `16777217` both become `16777216f`, and the assertion passes despite a position error of 1. When the `double` precision matters, compare the original `double` fields instead, for example per axis with the scalar `IsApproximatelyEqualTo`.
+The cast to `float` loses precision, so distinct `double` positions can become the same `Vector3`: `16777216` and `16777217` both become `16777216f`, and the assertion passes despite a position error of 1. When the `double` precision matters, compare the original `double` fields as a tuple instead *(v0.7.0+)*: `Assert.That((actual.Position.X, actual.Position.Y, actual.Position.Z)).IsApproximatelyEqualTo((expected.Position.X, expected.Position.Y, expected.Position.Z), 1e-9)`.
 
 ### Statistics on a sample
 
@@ -268,12 +282,12 @@ await Assert.That(ray).IntersectsSphere(sphere);
 
 A failed assertion is reported by TUnit as `Expected {expectation}` followed by `but {message}`. The compound `IsApproximatelyEqualTo` assertions have no fixed expectation text of their own, so TUnit uses "to satisfy" plus the method and its arguments as the expectation. The detail comes from the message, which this package builds so the failure can be diagnosed without extra `Console.WriteLine` calls.
 
-For a compound `IsApproximatelyEqualTo` (`Vector2`/`Vector3`/`Vector4`, `Quaternion`, `Plane`, `Complex`) the message contains:
+For a compound `IsApproximatelyEqualTo` (`Vector2`/`Vector3`/`Vector4`, `Quaternion`, `Plane`, `Complex`, and the `(x, y, z)` / `(x, y, z, w)` tuples) the message contains:
 
 - the expected value and the tolerance;
 - the actual value;
 - the per-component delta;
-- the components that exceeded the tolerance, each with its delta.
+- the components that exceeded the tolerance, each with its delta, or with its two values when the delta is not a finite number (`X (NaN vs 1)`: a NaN or infinite component, or a difference past `double.MaxValue`).
 
 The `delta` and `exceeded` values use general (`G`) numeric formatting with `CultureInfo.InvariantCulture`, so the numbers carry full precision (including any float-to-double widening residue) rather than a rounded display form.
 
@@ -285,6 +299,7 @@ Other compound types have their own layouts:
 - **`IsGeometricallyEquivalentTo`:** the actual plane and the deltas against both the expected plane and its sign-flipped form.
 - **`HasAxisAngleApproximately`:** the actual quaternion, the extracted axis and angle, and the angle delta.
 - **`IsPoseApproximatelyEqualTo` and `IsRigidTransformApproximatelyEqualTo`:** both poses, plus the position and rotation deltas, each flagged as within or over its tolerance.
+- **`IsNormalized` (`Vector3`, `Quaternion`) and `HasMagnitudeApproximately`** *(v0.7.0+)*: the length, how far it is from the expected one, and the components: `its length was 1.5, which differs from 1 by 0.5 (found <1.5, 0, 0>)`; a length that is not finite reads `its length was NaN, not 1 (found <NaN, 0, 0>)`. The length is computed in `double` from the components, so a `float` component that is not exact shows in full: `1.0011f` has the length `1.001099944114685`.
 
 The exact text format is not stable; see the [Stability intent](#stability-intent-pre-10) section.
 
@@ -585,7 +600,7 @@ A sample of finite values is summarized without overflow or underflow, whatever 
 This is a 0.x release and the public API may evolve. Specifically:
 
 - **Additive changes** (new entry points, new tolerance overloads, additional `System.Numerics` types) ship in any patch without breaking ApiCompat. Entry points present in a prior version remain present, with compatible signatures, in every subsequent release that targets the same TFM.
-- **Breaking changes** to existing signatures bump the minor version (0.X.0) and are called out in the [CHANGELOG](CHANGELOG.md). v0.2.0 evolved the source-method return types of the compound `IsApproximatelyEqualTo` family from `bool` to `AssertionResult` to enable rich per-component failure messages; the generated TUnit chain extensions (`Assert.That(value).IsApproximatelyEqualTo(...)`) are unaffected at the chain-syntax level.
+- **Breaking changes** to existing signatures bump the minor version (0.X.0) and are called out in the [CHANGELOG](CHANGELOG.md). v0.2.0 evolved the source-method return types of the compound `IsApproximatelyEqualTo` family from `bool` to `AssertionResult` to enable rich per-component failure messages, and v0.7.0 those of `IsNormalized` (`Vector3`, `Quaternion`) and `HasMagnitudeApproximately`, so a failure names the length; the generated TUnit chain extensions (`Assert.That(value).IsApproximatelyEqualTo(...)`) are unaffected at the chain-syntax level.
 - **`PackageValidationBaselineVersion`** pins to the previous shipped version, so ApiCompat breakage is caught at pack time. Strict-mode baseline validation captures additive changes and intentional API evolution as accepted entries in `CompatibilitySuppressions.xml`.
 
 The 1.0 milestone signals API stability; see [Limitations and future work](#limitations-and-future-work) for what's still being designed.

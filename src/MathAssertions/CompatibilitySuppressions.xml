@@ -3,37 +3,44 @@
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:MathAssertions.MathTolerance.AngleDifferenceDegrees(System.Double,System.Double)</Target>
+    <Target>M:MathAssertions.MathTolerance.IsApproximatelyEqual(System.ValueTuple{System.Double,System.Double,System.Double,System.Double},System.ValueTuple{System.Double,System.Double,System.Double,System.Double},System.Double)</Target>
     <Left>lib/net10.0/MathAssertions.dll</Left>
     <Right>lib/net10.0/MathAssertions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:MathAssertions.MathTolerance.AngleDifferenceDegrees(System.Single,System.Single)</Target>
+    <Target>M:MathAssertions.MathTolerance.IsApproximatelyEqual(System.ValueTuple{System.Double,System.Double,System.Double},System.ValueTuple{System.Double,System.Double,System.Double},System.Double)</Target>
     <Left>lib/net10.0/MathAssertions.dll</Left>
     <Right>lib/net10.0/MathAssertions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:MathAssertions.MathTolerance.IsAngleApproximatelyEqual(System.Double,System.Double,System.Double)</Target>
-    <Left>lib/net10.0/MathAssertions.dll</Left>
-    <Right>lib/net10.0/MathAssertions.dll</Right>
+    <Target>M:MathAssertions.MathTolerance.IsApproximatelyEqual(System.ValueTuple{System.Double,System.Double,System.Double,System.Double},System.ValueTuple{System.Double,System.Double,System.Double,System.Double},System.Double)</Target>
+    <Left>lib/net11.0/MathAssertions.dll</Left>
+    <Right>lib/net11.0/MathAssertions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:MathAssertions.MathTolerance.IsAngleApproximatelyEqual(System.Single,System.Single,System.Single)</Target>
+    <Target>M:MathAssertions.MathTolerance.IsApproximatelyEqual(System.ValueTuple{System.Double,System.Double,System.Double},System.ValueTuple{System.Double,System.Double,System.Double},System.Double)</Target>
+    <Left>lib/net11.0/MathAssertions.dll</Left>
+    <Right>lib/net11.0/MathAssertions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0003</DiagnosticId>
+    <Target>MathAssertions, Version=0.6.0.0, Culture=neutral, PublicKeyToken=null</Target>
     <Left>lib/net10.0/MathAssertions.dll</Left>
     <Right>lib/net10.0/MathAssertions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0003</DiagnosticId>
-    <Target>MathAssertions, Version=0.5.1.0, Culture=neutral, PublicKeyToken=null</Target>
-    <Left>lib/net10.0/MathAssertions.dll</Left>
-    <Right>lib/net10.0/MathAssertions.dll</Right>
+    <Target>MathAssertions, Version=0.6.0.0, Culture=neutral, PublicKeyToken=null</Target>
+    <Left>lib/net11.0/MathAssertions.dll</Left>
+    <Right>lib/net11.0/MathAssertions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
 </Suppressions>

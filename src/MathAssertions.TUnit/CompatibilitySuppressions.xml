@@ -3,51 +3,240 @@
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
-    <Target>T:TUnit.Assertions.Extensions.Double_IsAngleApproximatelyEqualTo_Double_Double_Assertion</Target>
+    <Target>T:MathAssertions.TUnit.TupleAssertions</Target>
     <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
-    <Target>T:TUnit.Assertions.Extensions.Float_IsAngleApproximatelyEqualTo_Float_Float_Assertion</Target>
+    <Target>T:TUnit.Assertions.Extensions.TupleAssertions</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.ValueTupleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDouble_Double_Assertion</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.ValueTupleDoubleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDoubleDouble_Double_Assertion</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MathAssertions.TUnit.TupleAssertions</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.TupleAssertions</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.ValueTupleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDouble_Double_Assertion</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.ValueTupleDoubleDoubleDoubleDouble_IsApproximatelyEqualTo_ValueTupleDoubleDoubleDoubleDouble_Double_Assertion</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MathAssertions.TUnit.QuaternionAssertions.IsNormalized(System.Numerics.Quaternion,System.Double)</Target>
     <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:MathAssertions.TUnit.ScalarAssertions.IsAngleApproximatelyEqualTo(System.Double,System.Double,System.Double)</Target>
+    <Target>M:MathAssertions.TUnit.VectorAssertions.HasMagnitudeApproximately(System.Numerics.Vector3,System.Double,System.Double)</Target>
     <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:MathAssertions.TUnit.ScalarAssertions.IsAngleApproximatelyEqualTo(System.Single,System.Single,System.Single)</Target>
+    <Target>M:MathAssertions.TUnit.VectorAssertions.IsNormalized(System.Numerics.Vector3,System.Double)</Target>
     <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.ScalarAssertions.IsAngleApproximatelyEqualTo(TUnit.Assertions.Core.IAssertionSource{System.Double},System.Double,System.Double,System.String,System.String)</Target>
-    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
-    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <Target>M:MathAssertions.TUnit.QuaternionAssertions.IsNormalized(System.Numerics.Quaternion,System.Double)</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.ScalarAssertions.IsAngleApproximatelyEqualTo(TUnit.Assertions.Core.IAssertionSource{System.Single},System.Single,System.Single,System.String,System.String)</Target>
+    <Target>M:MathAssertions.TUnit.VectorAssertions.HasMagnitudeApproximately(System.Numerics.Vector3,System.Double,System.Double)</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MathAssertions.TUnit.VectorAssertions.IsNormalized(System.Numerics.Vector3,System.Double)</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0003</DiagnosticId>
+    <Target>MathAssertions.TUnit, Version=0.6.0.0, Culture=neutral, PublicKeyToken=null</Target>
     <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0003</DiagnosticId>
-    <Target>MathAssertions.TUnit, Version=0.5.1.0, Culture=neutral, PublicKeyToken=null</Target>
+    <Target>MathAssertions.TUnit, Version=0.6.0.0, Culture=neutral, PublicKeyToken=null</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Quaternion_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
     <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Quaternion_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_HasMagnitudeApproximately_Double_Double_Assertion:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_HasMagnitudeApproximately_Double_Double_Assertion:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Quaternion_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Quaternion_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_HasMagnitudeApproximately_Double_Double_Assertion:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_HasMagnitudeApproximately_Double_Double_Assertion:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0014</DiagnosticId>
+    <Target>T:TUnit.Assertions.Extensions.Vector3_IsNormalized_Double_Assertion:[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:TUnit.Assertions.Extensions.Quaternion_IsNormalized_Double_Assertion.#ctor(TUnit.Assertions.Core.AssertionContext{System.Numerics.Quaternion},System.Double):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:TUnit.Assertions.Extensions.Vector3_HasMagnitudeApproximately_Double_Double_Assertion.#ctor(TUnit.Assertions.Core.AssertionContext{System.Numerics.Vector3},System.Double,System.Double):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:TUnit.Assertions.Extensions.Vector3_IsNormalized_Double_Assertion.#ctor(TUnit.Assertions.Core.AssertionContext{System.Numerics.Vector3},System.Double):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net10.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net10.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:TUnit.Assertions.Extensions.Quaternion_IsNormalized_Double_Assertion.#ctor(TUnit.Assertions.Core.AssertionContext{System.Numerics.Quaternion},System.Double):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:TUnit.Assertions.Extensions.Vector3_HasMagnitudeApproximately_Double_Double_Assertion.#ctor(TUnit.Assertions.Core.AssertionContext{System.Numerics.Vector3},System.Double,System.Double):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0016</DiagnosticId>
+    <Target>M:TUnit.Assertions.Extensions.Vector3_IsNormalized_Double_Assertion.#ctor(TUnit.Assertions.Core.AssertionContext{System.Numerics.Vector3},System.Double):[T:System.Runtime.CompilerServices.NullableContextAttribute]</Target>
+    <Left>lib/net11.0/MathAssertions.TUnit.dll</Left>
+    <Right>lib/net11.0/MathAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
 </Suppressions>

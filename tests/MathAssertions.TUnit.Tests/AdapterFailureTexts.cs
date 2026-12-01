@@ -203,7 +203,7 @@ internal static class AdapterFailureTexts
             + "but found {X:0 Y:0 Z:0.47942555 W:0.87758255}",
         ["Quaternion.IsNormalized"] =
             "Expected to be a unit quaternion within tolerance 0.1\n"
-            + "but found {X:2 Y:0 Z:0 W:0}",
+            + "but its length was 2, which differs from 1 by 1 (found {X:2 Y:0 Z:0 W:0})",
         ["Scalar.IsApproximatelyEqualTo(double)"] =
             "Expected to be approximately equal to 2 within tolerance 0.1\n"
             + "but found 1",
@@ -321,9 +321,21 @@ internal static class AdapterFailureTexts
             + "  exceeded: W (1 > 0.1)",
         ["Vector.HasMagnitudeApproximately"] =
             "Expected to have magnitude approximately 1 within tolerance 0.1\n"
-            + "but found <3, 4, 0>",
+            + "but its length was 5, which differs from 1 by 4 (found <3, 4, 0>)",
         ["Vector.IsNormalized"] =
             "Expected to be a unit (normalized) vector within tolerance 0.1\n"
-            + "but found <3, 4, 0>",
+            + "but its length was 5, which differs from 1 by 4 (found <3, 4, 0>)",
+        ["Tuple.IsApproximatelyEqualTo(double3)"] =
+            "Expected to satisfy IsApproximatelyEqualTo((1, 2, 4), 0.1)\n"
+            + "but to be approximately equal to (1, 2, 4) component-wise within tolerance 0.1\n"
+            + "  actual:   (1, 2, 3)\n"
+            + "  delta:    (0, 0, 1)\n"
+            + "  exceeded: Z (1 > 0.1)",
+        ["Tuple.IsApproximatelyEqualTo(double4)"] =
+            "Expected to satisfy IsApproximatelyEqualTo((1, 2, 3, 5), 0.1)\n"
+            + "but to be approximately equal to (1, 2, 3, 5) component-wise within tolerance 0.1\n"
+            + "  actual:   (1, 2, 3, 4)\n"
+            + "  delta:    (0, 0, 0, 1)\n"
+            + "  exceeded: W (1 > 0.1)",
     };
 }

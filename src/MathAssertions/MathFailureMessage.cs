@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Text;
 
@@ -94,6 +95,38 @@ internal static class MathFailureMessage
         sb.Append(CultureInfo.InvariantCulture, $"  actual:   {FormatVector(actual)}").AppendLine();
         sb.Append(CultureInfo.InvariantCulture, $"  delta:    ({Fmt(dx)}, {Fmt(dy)}, {Fmt(dz)}, {Fmt(dw)})").AppendLine();
         AppendExceeded(sb, tolerance, ("X", ax, ex), ("Y", ay, ey), ("Z", az, ez), ("W", aw, ew));
+        return sb.ToString();
+    }
+
+    /// <summary>Renders the per-component failure for the <c>(x, y, z)</c> tuple overload of
+    /// <see cref="MathTolerance"/>.</summary>
+    /// <param name="actual">The value that failed the comparison.</param>
+    /// <param name="expected">The expected value.</param>
+    /// <param name="tolerance">The tolerance the comparison was performed against.</param>
+    /// <returns>The rendered failure-message text (multi-line, invariant-culture formatted).</returns>
+    public static string ApproximatelyEqual((double X, double Y, double Z) actual, (double X, double Y, double Z) expected, double tolerance)
+    {
+        var sb = new StringBuilder();
+        AppendHeader(sb, FormatTuple(expected.X, expected.Y, expected.Z), tolerance);
+        sb.Append(CultureInfo.InvariantCulture, $"  actual:   {FormatTuple(actual.X, actual.Y, actual.Z)}").AppendLine();
+        sb.Append(CultureInfo.InvariantCulture, $"  delta:    {FormatTuple(Math.Abs(actual.X - expected.X), Math.Abs(actual.Y - expected.Y), Math.Abs(actual.Z - expected.Z))}").AppendLine();
+        AppendExceeded(sb, tolerance, ("X", actual.X, expected.X), ("Y", actual.Y, expected.Y), ("Z", actual.Z, expected.Z));
+        return sb.ToString();
+    }
+
+    /// <summary>Renders the per-component failure for the <c>(x, y, z, w)</c> tuple overload of
+    /// <see cref="MathTolerance"/>.</summary>
+    /// <param name="actual">The value that failed the comparison.</param>
+    /// <param name="expected">The expected value.</param>
+    /// <param name="tolerance">The tolerance the comparison was performed against.</param>
+    /// <returns>The rendered failure-message text (multi-line, invariant-culture formatted).</returns>
+    public static string ApproximatelyEqual((double X, double Y, double Z, double W) actual, (double X, double Y, double Z, double W) expected, double tolerance)
+    {
+        var sb = new StringBuilder();
+        AppendHeader(sb, FormatTuple(expected.X, expected.Y, expected.Z, expected.W), tolerance);
+        sb.Append(CultureInfo.InvariantCulture, $"  actual:   {FormatTuple(actual.X, actual.Y, actual.Z, actual.W)}").AppendLine();
+        sb.Append(CultureInfo.InvariantCulture, $"  delta:    {FormatTuple(Math.Abs(actual.X - expected.X), Math.Abs(actual.Y - expected.Y), Math.Abs(actual.Z - expected.Z), Math.Abs(actual.W - expected.W))}").AppendLine();
+        AppendExceeded(sb, tolerance, ("X", actual.X, expected.X), ("Y", actual.Y, expected.Y), ("Z", actual.Z, expected.Z), ("W", actual.W, expected.W));
         return sb.ToString();
     }
 
@@ -425,6 +458,36 @@ internal static class MathFailureMessage
         return sb.ToString();
     }
 
+    /// <summary>Renders the failure of a length check on a vector (<c>IsNormalized</c>, <c>HasMagnitudeApproximately</c>):
+    /// the length it had, how far that is from the expected one, which the components alone do not show, and the
+    /// components.</summary>
+    /// <param name="value">The vector.</param>
+    /// <param name="length">The length the value had, computed in <see langword="double"/>.</param>
+    /// <param name="expected">The expected length.</param>
+    /// <returns>The text after <c>but</c>, on one line.</returns>
+    public static string Length(Vector3 value, double length, double expected) => Length(length, expected, FormatVector(value));
+
+    /// <summary>Renders the failure of a length check on a quaternion (<c>IsNormalized</c>): the length it had, how far
+    /// that is from 1, and the components.</summary>
+    /// <param name="value">The quaternion.</param>
+    /// <param name="length">The length the value had, computed in <see langword="double"/>.</param>
+    /// <param name="expected">The expected length.</param>
+    /// <returns>The text after <c>but</c>, on one line.</returns>
+    public static string Length(Quaternion value, double length, double expected) => Length(length, expected, FormatQuaternion(value));
+
+    /// <summary>Renders the failure of a length check from the length and the value's own text.</summary>
+    /// <param name="length">The length the value had.</param>
+    /// <param name="expected">The expected length.</param>
+    /// <param name="found">The value as text.</param>
+    /// <returns>The text after <c>but</c>, on one line.</returns>
+    private static string Length(double length, double expected, string found)
+    {
+        var difference = Math.Abs(length - expected);
+        return double.IsFinite(difference)
+            ? string.Concat("its length was ", Fmt(length), ", which differs from ", Fmt(expected), " by ", Fmt(difference), " (found ", found, ")")
+            : string.Concat("its length was ", Fmt(length), ", not ", Fmt(expected), " (found ", found, ")");
+    }
+
     private static void AppendHeader(StringBuilder sb, string expectedRendered, double tolerance)
     {
         sb.Append(CultureInfo.InvariantCulture, $"to be approximately equal to {expectedRendered} component-wise within tolerance {Fmt(tolerance)}").AppendLine();
@@ -447,8 +510,12 @@ internal static class MathFailureMessage
                 {
                     sb.Append(", ");
                 }
+                // A NaN or infinite delta (a NaN or infinite component, or a difference past double.MaxValue) says
+                // nothing against the tolerance, so the two values are named instead.
                 double delta = Math.Abs(actual - expected);
-                sb.Append(CultureInfo.InvariantCulture, $"{name} ({Fmt(delta)} > {Fmt(tolerance)})");
+                sb.Append(double.IsFinite(delta)
+                    ? string.Concat(name, " (", Fmt(delta), " > ", Fmt(tolerance), ")")
+                    : string.Concat(name, " (", Fmt(actual), " vs ", Fmt(expected), ")"));
                 first = false;
             }
         }
@@ -461,6 +528,8 @@ internal static class MathFailureMessage
     private static string Fmt(double value) => value.ToString("G", CultureInfo.InvariantCulture);
 
     private static string FmtSingle(float value) => value.ToString("G", CultureInfo.InvariantCulture);
+
+    private static string FormatTuple(params double[] components) => "(" + string.Join(", ", components.Select(Fmt)) + ")";
 
     private static string FormatVector(Vector2 v) => v.ToString("G", CultureInfo.InvariantCulture);
     private static string FormatVector(Vector3 v) => v.ToString("G", CultureInfo.InvariantCulture);
