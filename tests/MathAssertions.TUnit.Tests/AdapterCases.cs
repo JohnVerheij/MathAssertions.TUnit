@@ -88,6 +88,10 @@ internal static class AdapterCases
     private static long Five => 5;
     private static readonly (Vector3 Position, Quaternion Orientation) PoseHome = (Vector3.Zero, Quaternion.Identity);
     private static readonly (Vector3 Position, Quaternion Orientation) PoseMoved = (Vector3.UnitX, Quaternion.Identity);
+    private static readonly (double X, double Y, double Z) T3A = (1.0, 2.0, 3.0);
+    private static readonly (double X, double Y, double Z) T3B = (1.0, 2.0, 4.0);
+    private static readonly (double X, double Y, double Z, double W) T4A = (1.0, 2.0, 3.0, 4.0);
+    private static readonly (double X, double Y, double Z, double W) T4B = (1.0, 2.0, 3.0, 5.0);
 
     /// <summary>Every row of the table.</summary>
     public static readonly AdapterCase[] All =
@@ -104,6 +108,7 @@ internal static class AdapterCases
         .. Rows10(),
         .. Rows11(),
         .. Rows12(),
+        .. Rows13(),
     ];
 
     /// <summary>Finds a row by its name.</summary>
@@ -349,8 +354,8 @@ internal static class AdapterCases
             () => !QuaternionAssertions.IsIdentity(Turned, Tol)),
         new("Quaternion.IsNormalized",
             async () => await Assert.That(NotUnit).IsNormalized(Tol),
-            () => QuaternionAssertions.IsNormalized(Identity, Tol),
-            () => !QuaternionAssertions.IsNormalized(NotUnit, Tol)),
+            () => QuaternionAssertions.IsNormalized(Identity, Tol).IsPassed,
+            () => !QuaternionAssertions.IsNormalized(NotUnit, Tol).IsPassed),
         new("Scalar.IsApproximatelyEqualTo(double)",
             async () => await Assert.That(D1).IsApproximatelyEqualTo(D2, Tol),
             () => ScalarAssertions.IsApproximatelyEqualTo(D1, D1, Tol),
@@ -505,15 +510,27 @@ internal static class AdapterCases
             () => !VectorAssertions.IsApproximatelyEqualTo(V4A, V4B, Tol).IsPassed),
         new("Vector.HasMagnitudeApproximately",
             async () => await Assert.That(new Vector3(3f, 4f, 0f) * F1).HasMagnitudeApproximately(D1, Tol),
-            () => VectorAssertions.HasMagnitudeApproximately(new Vector3(3f, 4f, 0f), 5.0, Tol),
-            () => !VectorAssertions.HasMagnitudeApproximately(new Vector3(3f, 4f, 0f), D1, Tol)),
+            () => VectorAssertions.HasMagnitudeApproximately(new Vector3(3f, 4f, 0f), 5.0, Tol).IsPassed,
+            () => !VectorAssertions.HasMagnitudeApproximately(new Vector3(3f, 4f, 0f), D1, Tol).IsPassed),
     ];
 
     private static AdapterCase[] Rows12() =>
     [
         new("Vector.IsNormalized",
             async () => await Assert.That(new Vector3(3f, 4f, 0f) * F1).IsNormalized(Tol),
-            () => VectorAssertions.IsNormalized(Vector3.UnitX, Tol),
-            () => !VectorAssertions.IsNormalized(new Vector3(3f, 4f, 0f), Tol)),
+            () => VectorAssertions.IsNormalized(Vector3.UnitX, Tol).IsPassed,
+            () => !VectorAssertions.IsNormalized(new Vector3(3f, 4f, 0f), Tol).IsPassed),
+    ];
+
+    private static AdapterCase[] Rows13() =>
+    [
+        new("Tuple.IsApproximatelyEqualTo(double3)",
+            async () => await Assert.That(T3A).IsApproximatelyEqualTo(T3B, Tol),
+            () => TupleAssertions.IsApproximatelyEqualTo(T3A, T3A, Tol).IsPassed,
+            () => !TupleAssertions.IsApproximatelyEqualTo(T3A, T3B, Tol).IsPassed),
+        new("Tuple.IsApproximatelyEqualTo(double4)",
+            async () => await Assert.That(T4A).IsApproximatelyEqualTo(T4B, Tol),
+            () => TupleAssertions.IsApproximatelyEqualTo(T4A, T4A, Tol).IsPassed,
+            () => !TupleAssertions.IsApproximatelyEqualTo(T4A, T4B, Tol).IsPassed),
     ];
 }

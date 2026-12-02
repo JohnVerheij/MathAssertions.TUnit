@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02: tolerance on component tuples, IsNormalized failures name the length
+
+### Added
+
+- **`IsApproximatelyEqualTo(expected, tolerance)` on `(x, y, z)` and `(x, y, z, w)` tuples of `double`** (`TupleAssertions`), and **`MathTolerance.IsApproximatelyEqual`** overloads for `(x, y, z)` and `(x, y, z, w)` tuples of `double`, which a `float`, `int` or `long` tuple converts to with no rounding to `float` (a `long` beyond 2^53 rounds to `double`): every component within the tolerance, compared in `double`, with the NaN and infinity rules of the scalar comparison. For a coordinate carried by a type that is not a `System.Numerics` vector, such as a message with `double` fields, without a projection to a `float` vector that rounds the values. The failure lists the actual tuple, the delta per component, and the components over the tolerance, named `X`, `Y`, `Z`, `W`. The fluent actual tuple is all `double`; `float` components go into a `Vector3` or `Vector4`, which hold them without rounding. There is no two-component form.
+
+### Changed
+
+- **BREAKING: `VectorAssertions.IsNormalized`, `VectorAssertions.HasMagnitudeApproximately` and `QuaternionAssertions.IsNormalized` return `AssertionResult` instead of `bool`**, so a failure names the length, how far it is from the expected one, and the components (`its length was 1.5, which differs from 1 by 0.5 (found <1.5, 0, 0>)`), where it showed the components alone. `Assert.That(...)` calls are unchanged; a direct call that used the `bool` now reads `.IsPassed`.
+- **Failure texts for a delta that is not a finite number:** the `exceeded` line of a component-wise failure (`Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Plane`, `Complex` and the tuples) names the two values of a NaN or infinite component, or of a difference past `double.MaxValue`, as `X (NaN vs 1)`, where it read `X (NaN > 0.1)`; a length that is not finite reads `its length was NaN, not 1`.
+- **README:** the section on projecting a non-`System.Numerics` pose compares the `double` position fields as a tuple when the precision matters.
+
 ## [0.6.0] - 2026-11-16: angle tolerance, .NET 11, geometry and linear algebra in double
 
 ### Added
@@ -294,7 +306,8 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 - All helpers validate `tolerance` (rejects NaN and negative values via `ArgumentOutOfRangeException`).
 - `Vector3.IsApproximatelyEqualTo(expected, tolerance)`: fluent component-wise assertion entry point, generated via TUnit's `[GenerateAssertion]`. Calls `MathTolerance.IsApproximatelyEqual(Vector3, Vector3, double)` internally.
 
-[unreleased]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.6.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.4.3...v0.5.0

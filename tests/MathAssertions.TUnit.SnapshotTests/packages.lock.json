@@ -166,7 +166,7 @@
       "mathassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions": "[0.6.0, )",
+          "MathAssertions": "[0.7.0, )",
           "TUnit.Assertions": "[1.90.2, )",
           "TUnit.Core": "[1.90.2, )"
         }
@@ -355,7 +355,7 @@
       "mathassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions": "[0.6.0, )",
+          "MathAssertions": "[0.7.0, )",
           "TUnit.Assertions": "[1.90.2, )",
           "TUnit.Core": "[1.90.2, )"
         }

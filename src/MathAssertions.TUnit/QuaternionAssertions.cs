@@ -60,16 +60,20 @@ public static class QuaternionAssertions
     public static bool IsIdentity(this Quaternion value, double tolerance)
         => MathTolerance.IsApproximatelyEqual(value, Quaternion.Identity, tolerance);
 
-    /// <summary>Asserts the quaternion has unit length within tolerance.</summary>
+    /// <summary>Asserts the quaternion has unit length within tolerance. A failure names the length, how far it is from
+    /// 1, and the components.</summary>
     [GenerateAssertion(
         ExpectationMessage = "to be a unit quaternion within tolerance {tolerance}",
         InlineMethodBody = true)]
-    public static bool IsNormalized(this Quaternion value, double tolerance)
+    public static AssertionResult IsNormalized(this Quaternion value, double tolerance)
     {
         // Magnitude in double precision: Quaternion.Length() computes the dot product and sqrt
         // in float, whose residual error can spuriously fail a tight normalization tolerance on a
         // quaternion that is normalized to float precision (the sibling of the acos to atan2 fix).
         double x = value.X, y = value.Y, z = value.Z, w = value.W;
-        return MathTolerance.IsApproximatelyEqual(System.Math.Sqrt((x * x) + (y * y) + (z * z) + (w * w)), 1.0, tolerance);
+        var length = System.Math.Sqrt((x * x) + (y * y) + (z * z) + (w * w));
+        return MathTolerance.IsApproximatelyEqual(length, 1.0, tolerance)
+            ? AssertionResult.Passed
+            : AssertionResult.Failed(MathFailureMessage.Length(value, length, 1.0));
     }
 }
