@@ -252,7 +252,7 @@ await Assert.That(ToNumerics(actual))
         positionTolerance: 1e-3, rotationToleranceDegrees: 0.5);
 ```
 
-The cast to `float` loses precision, so distinct `double` positions can become the same `Vector3`: `16777216` and `16777217` both become `16777216f`, and the assertion passes despite a position error of 1. When the `double` precision matters, compare the original `double` fields as a tuple instead *(v0.7.0+)*: `Assert.That((actual.Position.X, actual.Position.Y, actual.Position.Z)).IsApproximatelyEqualTo((expected.Position.X, expected.Position.Y, expected.Position.Z), 1e-9)`.
+The cast to `float` loses precision, so distinct `double` positions can become the same `Vector3`: `16777216` and `16777217` both become `16777216f`, and the assertion passes despite a position error of 1. When the `double` precision matters, compare the original `double` fields as a tuple instead *(v0.7.0+)*: `await Assert.That((actual.Position.X, actual.Position.Y, actual.Position.Z)).IsApproximatelyEqualTo((expected.Position.X, expected.Position.Y, expected.Position.Z), 1e-9)`.
 
 ### Statistics on a sample
 
