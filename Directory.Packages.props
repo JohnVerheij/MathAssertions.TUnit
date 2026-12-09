@@ -15,7 +15,7 @@
          (SBOM, SourceLink). -->
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
     <PackageVersion Include="Microsoft.Sbom.Targets" Version="4.1.13" />
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
     <PackageVersion Include="PublicApiGenerator" Version="11.5.4" />
     <PackageVersion Include="SnapshotAssertions.TUnit" Version="0.11.0" />
     <PackageVersion Include="TUnit" Version="1.90.6" />
@@ -25,11 +25,11 @@
 
   <!-- Each target framework gets the System.Numerics.Tensors version of its own .NET release. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageVersion Include="System.Numerics.Tensors" Version="10.0.15" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
   </ItemGroup>
 
   <!-- Analyzer pack (applied to every project automatically via GlobalPackageReference) -->
