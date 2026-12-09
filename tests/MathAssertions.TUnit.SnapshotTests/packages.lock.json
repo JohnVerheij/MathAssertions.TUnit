@@ -160,7 +160,7 @@
       "mathassertions": {
         "type": "Project",
         "dependencies": {
-          "System.Numerics.Tensors": "[10.0.15, )"
+          "System.Numerics.Tensors": "[10.0.16, )"
         }
       },
       "mathassertions.tunit": {
@@ -173,9 +173,9 @@
       },
       "System.Numerics.Tensors": {
         "type": "CentralTransitive",
-        "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "GNcPxDGivHbS2EPzDD3wdVyB740+iJqODdpLeAtaTYP6OhIqyw1TLpo8qSRfEo3z1xfv3/OcmAQg28/htqpSCQ=="
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "I6VVg5h/p3PMcLTv79Fduuk4zZqUg1eSMTV9UexaHYLjK7XKfyrkVArC6P3ZBB8HRKaqFVBOFCcKefTlALim1Q=="
       },
       "TUnit.Assertions": {
         "type": "CentralTransitive",
@@ -349,7 +349,7 @@
       "mathassertions": {
         "type": "Project",
         "dependencies": {
-          "System.Numerics.Tensors": "[11.0.0, )"
+          "System.Numerics.Tensors": "[11.0.1, )"
         }
       },
       "mathassertions.tunit": {
@@ -362,9 +362,9 @@
       },
       "System.Numerics.Tensors": {
         "type": "CentralTransitive",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "thx6y1hMzB6LumB/aLcZoLHWq8wr+dbldk/FiNghyT+4ynxo9u2oCTFfb5iDMDG6hykDXLorXuaf4EPEij2BBg=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "uPSmX+cg54OfWRVcMgadiGC7UaZ4GE06YraiR0AFKbwafCq95qCJq+apW7BU2cgN3CDp4jJhKNCStTukRSeX9Q=="
       },
       "TUnit.Assertions": {
         "type": "CentralTransitive",
