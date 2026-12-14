@@ -20,6 +20,7 @@ internal sealed class MathSymbols
     private MathSymbols(Compilation compilation)
     {
         Assert = compilation.GetTypeByMetadataName("TUnit.Assertions.Assert");
+        AssertionsAssembly = Assert?.ContainingAssembly;
         ToleranceBasedEquals = compilation.GetTypeByMetadataName("TUnit.Assertions.Conditions.ToleranceBasedEqualsAssertion`2");
         ScalarAssertions = compilation.GetTypesByMetadataName("TUnit.Assertions.Extensions.ScalarAssertions")
             .FirstOrDefault(static type => string.Equals(type.ContainingAssembly.Name, AdapterAssembly, StringComparison.Ordinal));
@@ -31,6 +32,10 @@ internal sealed class MathSymbols
 
     /// <summary>Gets TUnit's <c>Assert</c>.</summary>
     public INamedTypeSymbol? Assert { get; }
+
+    /// <summary>Gets the assembly of TUnit's assertions, which declares <c>Assert</c> and the <c>IsEqualTo</c> extensions
+    /// that return an assertion with <c>Within</c>.</summary>
+    public IAssemblySymbol? AssertionsAssembly { get; }
 
     /// <summary>Gets TUnit's <c>ToleranceBasedEqualsAssertion&lt;TValue, TTolerance&gt;</c>, which declares <c>Within</c>.</summary>
     public INamedTypeSymbol? ToleranceBasedEquals { get; }
@@ -64,12 +69,13 @@ internal sealed class MathSymbols
     public static bool Is(ISymbol? symbol, ISymbol? expected)
         => expected is not null && SymbolEqualityComparer.Default.Equals(symbol, expected);
 
-    /// <summary>Skips the conversions around an operation.</summary>
+    /// <summary>Skips the conversions around an operation that run no code of their own. A conversion by a user-defined
+    /// operator calls that operator, so it is not skipped.</summary>
     /// <param name="operation">The operation.</param>
-    /// <returns>The first operation that is not a conversion.</returns>
+    /// <returns>The first operation that is not such a conversion.</returns>
     public static IOperation SkipConversions(IOperation operation)
     {
-        while (operation is IConversionOperation conversion)
+        while (operation is IConversionOperation { OperatorMethod: null } conversion)
         {
             operation = conversion.Operand;
         }
@@ -80,13 +86,24 @@ internal sealed class MathSymbols
     /// <summary>Gets the value passed to the parameter at <paramref name="ordinal"/> of the invoked method; for an extension
     /// method, ordinal 0 is the receiver.</summary>
     /// <param name="invocation">The invocation.</param>
-    /// <param name="ordinal">The ordinal of a parameter the call passes explicitly.</param>
-    /// <returns>The value of the argument.</returns>
-    public static IOperation Argument(IInvocationOperation invocation, int ordinal)
+    /// <param name="ordinal">The ordinal of a parameter.</param>
+    /// <returns>The value of the argument, or <see langword="null"/> when the method has no parameter at
+    /// <paramref name="ordinal"/> or the call has no argument for it.</returns>
+    public static IOperation? Argument(IInvocationOperation invocation, int ordinal)
     {
-        var parameter = invocation.TargetMethod.Parameters[ordinal];
-        return invocation.Arguments.First(argument => Is(argument.Parameter, parameter)).Value;
+        // Out of range, the parameter is null, which matches no argument.
+        var parameter = invocation.TargetMethod.Parameters.ElementAtOrDefault(ordinal);
+        return invocation.Arguments.FirstOrDefault(argument => Is(argument.Parameter, parameter))?.Value;
     }
+
+    /// <summary>Whether a call passes at most <paramref name="count"/> arguments, the receiver of an extension method
+    /// included, and leaves every other parameter to its default value, such as the text of an argument that the
+    /// compiler fills in for a parameter marked with <c>CallerArgumentExpression</c>.</summary>
+    /// <param name="invocation">The invocation.</param>
+    /// <param name="count">The number of arguments the call may pass.</param>
+    /// <returns>Whether it passes no more than that.</returns>
+    public static bool PassesAtMost(IInvocationOperation invocation, int count)
+        => !invocation.Arguments.Where(static argument => argument.ArgumentKind is ArgumentKind.Explicit).Skip(count).Any();
 
     /// <summary>Whether <paramref name="method"/> is TUnit's <c>Assert.That</c>.</summary>
     /// <param name="method">The invoked method.</param>
@@ -100,6 +117,13 @@ internal sealed class MathSymbols
     /// <returns>Whether it is.</returns>
     public bool IsAssertMultiple(IMethodSymbol method)
         => string.Equals(method.Name, "Multiple", StringComparison.Ordinal) && Is(method.ContainingType, Assert);
+
+    /// <summary>Whether <paramref name="method"/> is an <c>IsEqualTo</c> of TUnit's own, whose second parameter (after the
+    /// source) is the expected value; an extension of the same name that a project declares is not.</summary>
+    /// <param name="method">The invoked method.</param>
+    /// <returns>Whether it is.</returns>
+    public bool IsTUnitIsEqualTo(IMethodSymbol method)
+        => string.Equals(method.Name, "IsEqualTo", StringComparison.Ordinal) && Is(method.ContainingAssembly, AssertionsAssembly);
 
     /// <summary>Whether <paramref name="method"/> is the absolute-tolerance <c>Within</c> of TUnit's numeric
     /// <c>IsEqualTo</c>.</summary>

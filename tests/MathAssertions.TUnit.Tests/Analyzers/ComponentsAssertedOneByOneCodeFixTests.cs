@@ -30,7 +30,7 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                         // The position after the move.
                         {|MATHA001:await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);|}
                         await Assert.That(v.X).IsApproximatelyEqualTo(1f, 1e-3f);
-                        await Assert.That(v.Y).IsEqualTo(before + 1f).Within(1e-3f); // the last one
+                        await Assert.That(v.Y).IsEqualTo(before).Within(1e-3f); // the last one
                         var after = before;
                     }
                 }
@@ -42,8 +42,73 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                     {
                         var before = 1;
                         // The position after the move.
-                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(1f, before + 1f, 3f), 1e-3f); // the last one
+                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(1f, before, 3f), 1e-3f); // the last one
                         var after = before;
+                    }
+                }
+                """,
+            cancellationToken);
+
+    /// <summary>Statements in the order <c>X</c>, <c>Y</c>, <c>Z</c> keep any expected value, side effects included: the fix
+    /// evaluates them in the same order.</summary>
+    [Test]
+    public Task InOrder_ExpectedWithSideEffects_KeepTheirOrder(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    private static Task<float> Get(float value) => Task.FromResult(value);
+
+                    public async Task Test(Vector3 v, Queue<float> q, float before)
+                    {
+                        {|MATHA001:await Assert.That(v.X).IsEqualTo(q.Dequeue()).Within(1e-3f);|}
+                        await Assert.That(v.Y).IsEqualTo(await Get(2f)).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(before + 1f).Within(1e-3f);
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    private static Task<float> Get(float value) => Task.FromResult(value);
+
+                    public async Task Test(Vector3 v, Queue<float> q, float before)
+                    {
+                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(q.Dequeue(), await Get(2f), before + 1f), 1e-3f);
+                    }
+                }
+                """,
+            cancellationToken);
+
+    /// <summary>A call to <c>Assert.That</c> or a receiver written over several lines becomes one line, with no white space
+    /// inside the member accesses.</summary>
+    [Test]
+    public Task MultiLineCalleeAndReceiver_BecomeOneLine(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public sealed record Pose(Vector3 Position);
+
+                public class Fix
+                {
+                    public async Task Test(Pose pose)
+                    {
+                        {|MATHA001:await Assert
+                            .That(pose
+                                .Position.X).IsEqualTo(1f).Within(1e-3f);|}
+                        await Assert
+                            .That(pose.Position.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(pose.Position.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public sealed record Pose(Vector3 Position);
+
+                public class Fix
+                {
+                    public async Task Test(Pose pose)
+                    {
+                        await Assert.That(pose.Position).IsApproximatelyEqualTo(new Vector3(1f, 2f, 3f), 1e-3f);
                     }
                 }
                 """,

@@ -343,7 +343,8 @@ What the rule matches:
 
 - each statement is `await Assert.That(R.C).IsEqualTo(e).Within(t);` (TUnit's absolute tolerance) or `await Assert.That(R.C).IsApproximatelyEqualTo(e, t);` (the scalar `float` and `double` forms of this package), also with named arguments, explicit type arguments on `Assert.That`, a qualified `Assert`, or `That` under `using static TUnit.Assertions.Assert;`;
 - `R` is the same expression in every statement, compared as written, and free of side effects: a local, a parameter, `this`, or a chain of fields and properties without arguments (`pose.Position`, `Pose.Origin.Position`, `nullable.Value`). A call or an indexer is not (`Make().X`, `points[0].X`);
-- `t` is the same expression in every statement, compared as written: a constant (`1e-3f`, `2 * Tolerance`) or free of side effects in the same way (`tolerance`, `Settings.Tolerance`), so one evaluation instead of several changes nothing;
+- `t` is the same expression in every statement, compared as written: a constant (`1e-3f`, `2 * Tolerance`) or free of side effects in the same way (`tolerance`, `Settings.Tolerance`), so one evaluation instead of several changes nothing. A conversion by a user-defined operator is a call, so a tolerance converted by one is neither;
+- the expected values `e` can be any expression when the statements are in the order `X`, `Y`, `Z`, `W`. In another order, each one is a constant or free of side effects in the same way, because the fix evaluates them in the order `X`, `Y`, `Z`, `W`;
 - each `C` is a different component, in any order, and together they are every component of the type of `R`:
 
 | Type of `R` | Components | The single assertion of the fix |
@@ -354,19 +355,23 @@ What the rule matches:
 | Any other type whose `X`, `Y` and `Z` are `double` instance fields or properties, with no `W` | `X`, `Y`, `Z` | `await Assert.That((R.X, R.Y, R.Z)).IsApproximatelyEqualTo((eX, eY, eZ), t);` |
 | The same, with a `double` `W` | `X`, `Y`, `Z`, `W` | `await Assert.That((R.X, R.Y, R.Z, R.W)).IsApproximatelyEqualTo((eX, eY, eZ, eW), t);` |
 
-The fix writes the expected values in the order `X`, `Y`, `Z`, `W`, whatever the order of the statements, and the tolerance as written. It names the type as the file can see it (`Vector3` under `using System.Numerics;`, `System.Numerics.Vector3` without it), and keeps a comment before the first statement and one after the last. *Fix all* replaces every group of a document, project or solution at once.
+The fix writes the expected values in the order `X`, `Y`, `Z`, `W` (the rule reports statements in another order only when every expected value is a constant or free of side effects), and the tolerance as written. It names the type as the file can see it (`Vector3` under `using System.Numerics;`, `System.Numerics.Vector3` without it), writes `Assert.That` and `R` on one line, and keeps a comment before the first statement and one after the last; a statement with a comment or a directive inside it is not reported, so the fix drops none. *Fix all* replaces every group of a document, project or solution at once.
 
-The fix does not change what is checked. `Within` and this package both compare each component with an absolute tolerance, `|actual - expected| <= tolerance`, where NaN matches NaN and an infinity matches the same infinity. Where they differ, the single assertion is the stricter one:
+The fix checks the same tolerance per component, except in three edge cases where the single assertion is stricter than the statements written with `Within`. Both compare each component with an absolute tolerance, `|actual - expected| <= tolerance`, where NaN matches NaN and an infinity matches the same infinity. The edge cases:
 
-- for `float` components, `Within` subtracts in `float`, and the rounding can bring a difference just over the tolerance down onto it; this package subtracts in `double`, where the difference of two `float` values is exact, so such a difference now fails;
+- for `float` components, `Within` subtracts in `float`, and the rounding can bring a difference just over the tolerance down onto it; this package subtracts in `double`, where the difference is not rounded to `float`, so such a difference now fails;
 - a negative or NaN tolerance throws `ArgumentOutOfRangeException` where `Within` compared against it;
-- an infinite tolerance no longer matches a finite value with an infinite one.
+- an infinite tolerance no longer matches a finite value with an infinite one, for `float` and `double` components.
+
+Statements written with the scalar `IsApproximatelyEqualTo` already compare as the single assertion does.
 
 Left alone:
 
 - a partial group, such as only `X` and `Y` of a `Vector3`: no single assertion says "only X and Y";
 - statements on different receivers or with different tolerances, and a group with another statement between its statements (a declaration, a call, an `await` of anything else, a nested block);
-- a comment or a preprocessor directive between two of the statements, which the fix would drop;
+- a comment or a preprocessor directive between two of the statements or inside one of them (`IsEqualTo(1f /* nominal */)`), and a label passed explicitly (`Assert.That(v.X, "x axis")`, or the expression text of `IsEqualTo` or `IsApproximatelyEqualTo`), which the fix would drop;
+- statements out of the order `X`, `Y`, `Z`, `W` when an expected value has side effects (`IsEqualTo(queue.Dequeue())`, `IsEqualTo(await GetAsync())`), which the fix would evaluate in another order;
+- a statement with a syntax error, such as a missing `;` while the code is typed;
 - a type with `float` components other than the `System.Numerics` ones, a type with only `X` and `Y` as `double` (there is no two-component tuple form), and one whose `W` is not a `double`;
 - a group in a scope of TUnit's `Assert.Multiple()`, the body of `using (Assert.Multiple())` or the statements after `using var scope = Assert.Multiple();`: each assertion there reports its own failure, the form [Pattern: assert each axis individually with `Assert.Multiple`](#pattern-assert-each-axis-individually-with-assertmultiple) offers for a separate check per axis.
 

@@ -17,8 +17,9 @@ namespace MathAssertions.CodeFixes;
 /// <c>await Assert.That(R).IsApproximatelyEqualTo(new Vector3(eX, eY, eZ), t);</c> for a <c>System.Numerics</c> type
 /// (the type named as the code can see it), or <c>await Assert.That((R.X, R.Y, R.Z)).IsApproximatelyEqualTo((eX, eY, eZ), t);</c>
 /// for a type whose components are <see langword="double"/>. The expected values go in component order (<c>X</c>,
-/// <c>Y</c>, <c>Z</c>, <c>W</c>), whatever the order of the statements. The new statement keeps the leading trivia of the
-/// first statement and the trailing trivia of the last.
+/// <c>Y</c>, <c>Z</c>, <c>W</c>); the analyzer reports statements in another order only when every expected value is a
+/// constant or free of side effects. <c>Assert.That</c> and the receiver are written on one line. The new statement keeps
+/// the leading trivia of the first statement and the trailing trivia of the last.
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(ComponentsAssertedOneByOneCodeFixProvider))]
 [Shared]
@@ -46,7 +47,7 @@ public sealed class ComponentsAssertedOneByOneCodeFixProvider : CodeFixProvider
 
             context.RegisterCodeFix(
                 CodeAction.Create(
-                    "Assert '" + group.First.Receiver.ToString() + "' in one IsApproximatelyEqualTo",
+                    "Assert '" + group.First.ReceiverText + "' in one IsApproximatelyEqualTo",
                     _ => Task.FromResult(document.WithSyntaxRoot(Fix(root, group))),
                     equivalenceKey: MathDiagnostics.ComponentsAssertedOneByOneId),
                 diagnostic);

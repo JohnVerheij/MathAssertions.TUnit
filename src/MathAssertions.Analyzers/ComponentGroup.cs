@@ -93,12 +93,12 @@ internal sealed class ComponentGroup
 
     /// <summary>Renders the single assertion that replaces the group.</summary>
     /// <param name="forMessage">Whether the text is for the diagnostic's message: the expected values then read
-    /// <c>...</c> and a <c>System.Numerics</c> type its plain name. Otherwise the text is the code of the fix, with the
-    /// expected values and the type's fully qualified name.</param>
+    /// <c>...</c>, a <c>System.Numerics</c> type its plain name, and the tolerance is on one line. Otherwise the text is the
+    /// code of the fix, with the expected values and the tolerance as written and the type's fully qualified name.</param>
     /// <returns>The assertion, without <see langword="await"/> and the semicolon.</returns>
     public string Render(bool forMessage)
     {
-        var receiver = First.Receiver.ToString();
+        var receiver = First.ReceiverText;
         var expected = forMessage
             ? "..."
             : string.Join(", ", Components.Select(component => Assertion(component).Expected.ToString()));
@@ -115,7 +115,9 @@ internal sealed class ComponentGroup
             expected = "new " + type + "(" + expected + ")";
         }
 
-        return First.That + "(" + value + ").IsApproximatelyEqualTo(" + expected + ", " + First.Tolerance.ToString() + ")";
+        // The message is one line; the fix writes the tolerance as written.
+        var tolerance = forMessage ? ComponentAssertion.OneLine(First.Tolerance) : First.Tolerance.ToString();
+        return First.That + "(" + value + ").IsApproximatelyEqualTo(" + expected + ", " + tolerance + ")";
     }
 
     /// <summary>Whether <paramref name="next"/> continues the run: same receiver and tolerance, a component the run does not
@@ -128,22 +130,17 @@ internal sealed class ComponentGroup
         => SyntaxFactory.AreEquivalent(run[0].Receiver, next.Receiver)
             && SyntaxFactory.AreEquivalent(run[0].Tolerance, next.Tolerance)
             && !run.Exists(assertion => string.Equals(assertion.Component, next.Component, StringComparison.Ordinal))
-            && IsBlank(run[run.Count - 1].Statement.GetTrailingTrivia())
-            && IsBlank(next.Statement.GetLeadingTrivia());
-
-    /// <summary>Whether trivia is only white space and line ends.</summary>
-    /// <param name="trivia">The trivia.</param>
-    /// <returns>Whether it holds no comment and no directive.</returns>
-    private static bool IsBlank(SyntaxTriviaList trivia)
-        => trivia.All(static item => item.IsKind(SyntaxKind.WhitespaceTrivia) || item.IsKind(SyntaxKind.EndOfLineTrivia));
+            && ComponentAssertion.IsBlank(run[run.Count - 1].Statement.GetTrailingTrivia())
+            && ComponentAssertion.IsBlank(next.Statement.GetLeadingTrivia());
 
     /// <summary>Makes a group of a run that asserts every component of its receiver's type.</summary>
     /// <param name="run">The run.</param>
     /// <param name="model">The semantic model.</param>
     /// <param name="symbols">The symbols of the compilation.</param>
     /// <returns>The group, or <see langword="null"/> when the run is a single statement, runs in an <c>Assert.Multiple</c>
-    /// scope (where each assertion reports its own failure, a form the README offers for a separate check per axis), or
-    /// asserts only some components (no single assertion says "only X and Y").</returns>
+    /// scope (where each assertion reports its own failure, a form the README offers for a separate check per axis),
+    /// asserts only some components (no single assertion says "only X and Y"), or is out of component order with an
+    /// expected value that the fix could not move.</returns>
     private static ComponentGroup? Close(List<ComponentAssertion> run, SemanticModel model, MathSymbols symbols)
     {
         if (run.Count < 2 || InAssertMultiple(run[0].Operation, symbols))
@@ -157,10 +154,20 @@ internal sealed class ComponentGroup
         var components = numerics ?? DoubleComponents(type, model, run[0].Statement.SpanStart);
         string[] asserted = [.. ComponentAssertion.Order.Where(
             component => run.Exists(assertion => string.Equals(assertion.Component, component, StringComparison.Ordinal)))];
-        return string.Equals(string.Concat(asserted), components, StringComparison.Ordinal)
+        return string.Equals(string.Concat(asserted), components, StringComparison.Ordinal) && MayReorder(run, asserted)
             ? new ComponentGroup([.. run], asserted, numericsType)
             : null;
     }
+
+    /// <summary>Whether the fix may write the expected values in component order: the statements are in that order
+    /// already, or every expected value is a constant or free of side effects, so that evaluating them in another order
+    /// changes nothing.</summary>
+    /// <param name="run">The run, in the order of the statements.</param>
+    /// <param name="ordered">Its components in component order.</param>
+    /// <returns>Whether it may.</returns>
+    private static bool MayReorder(List<ComponentAssertion> run, string[] ordered)
+        => run.Select(static assertion => assertion.Component).SequenceEqual(ordered, StringComparer.Ordinal)
+            || run.TrueForAll(static assertion => assertion.ExpectedIsStable);
 
     /// <summary>Whether an operation runs in a scope of TUnit's <c>Assert.Multiple</c>: in the body of a
     /// <see langword="using"/> statement on one, or after a <see langword="using"/> declaration of one in its block or an

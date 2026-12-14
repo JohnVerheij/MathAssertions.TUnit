@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 using MathAssertions.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace MathAssertions.TUnit.Tests.Analyzers;
 
@@ -58,6 +60,7 @@ internal sealed class MathDiagnosticsTests
         using (Assert.Multiple())
         {
             await Assert.That(symbols.Assert).IsNull();
+            await Assert.That(symbols.AssertionsAssembly).IsNull();
             await Assert.That(symbols.ToleranceBasedEquals).IsNull();
             await Assert.That(symbols.ScalarAssertions).IsNull();
             await Assert.That(symbols.Vector2).IsNull();
@@ -65,6 +68,37 @@ internal sealed class MathDiagnosticsTests
             await Assert.That(symbols.Vector4).IsNull();
             await Assert.That(symbols.Quaternion).IsNull();
             await Assert.That(symbols.NumericsComponents(null)).IsNull();
+        }
+    }
+
+    /// <summary><c>MathSymbols.Argument</c> gives the value passed to a parameter, and <see langword="null"/> for an ordinal
+    /// the method does not have, instead of throwing.</summary>
+    [Test]
+    public async Task MathSymbols_Argument_OutOfRange_IsNull(CancellationToken cancellationToken)
+    {
+        var invocation = await InvocationAsync(cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(MathSymbols.Argument(invocation, 0)?.ConstantValue.Value).IsEqualTo(1);
+            await Assert.That(MathSymbols.Argument(invocation, 1)).IsNull();
+            await Assert.That(MathSymbols.Argument(invocation, -1)).IsNull();
+        }
+    }
+
+    /// <summary><c>ComponentAssertion.Values</c> gathers the three values of an assertion form only when the call passes each
+    /// of them.</summary>
+    [Test]
+    public async Task ComponentAssertion_Values_MissingOne_IsNull(CancellationToken cancellationToken)
+    {
+        var value = await InvocationAsync(cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ComponentAssertion.Values(value, value, value)).IsNotNull();
+            await Assert.That(ComponentAssertion.Values(null, value, value)).IsNull();
+            await Assert.That(ComponentAssertion.Values(value, null, value)).IsNull();
+            await Assert.That(ComponentAssertion.Values(value, value, null)).IsNull();
         }
     }
 
@@ -80,6 +114,18 @@ internal sealed class MathDiagnosticsTests
         var diagnostics = await compilation.WithAnalyzers([new ComponentsAssertedOneByOneAnalyzer()]).GetAnalyzerDiagnosticsAsync(cancellationToken);
 
         await Assert.That(diagnostics).IsEmpty();
+    }
+
+    /// <summary>Compiles a method that calls itself with one argument and returns the call.</summary>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The invocation <c>M(1)</c> of <c>M(int a)</c>.</returns>
+    private static async Task<IInvocationOperation> InvocationAsync(CancellationToken cancellationToken)
+    {
+        using var workspace = new AdhocWorkspace();
+        var document = AnalyzerHarness.CreateDocument(workspace, "public static class C\n{\n    public static int M(int a) => M(1);\n}\n");
+        var model = (await document.GetSemanticModelAsync(cancellationToken))!;
+        var call = (await document.GetSyntaxRootAsync(cancellationToken))!.DescendantNodes().OfType<InvocationExpressionSyntax>().Single();
+        return (IInvocationOperation)model.GetOperation(call, cancellationToken)!;
     }
 
     /// <summary>Finds the repository root: the folder of the solution file, above the test's output folder.</summary>

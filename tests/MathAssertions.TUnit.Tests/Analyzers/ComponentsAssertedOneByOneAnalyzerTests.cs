@@ -608,4 +608,218 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
             ]);
         }
     }
+
+    /// <summary>An <c>IsEqualTo</c> of the project's own is left alone, and the analyzer does not throw on it, even when it
+    /// returns TUnit's assertion, so that TUnit's <c>Within</c> follows it: one without an expected value, and one whose
+    /// second parameter is not the expected value.</summary>
+    [Test]
+    public Task OwnIsEqualTo_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            using TUnit.Assertions.Conditions;
+
+            public static class OwnEquals
+            {
+                public static FloatEqualsAssertion IsEqualTo(this IAssertionSource<float> source) => new(source.Context, 0f);
+
+                public static FloatEqualsAssertion IsEqualTo(this IAssertionSource<float> source, string because) => new(source.Context, 0f);
+            }
+
+            public class UsesOwn
+            {
+                public async Task WithoutExpected(Vector3 v)
+                {
+                    await Assert.That(v.X).IsEqualTo().Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo().Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo().Within(1e-3f);
+                }
+
+                public async Task WithAReason(Vector3 v)
+                {
+                    await Assert.That(v.X).IsEqualTo("x is zero").Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo("y is zero").Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo("z is zero").Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>Statements out of the order <c>X</c>, <c>Y</c>, <c>Z</c>, <c>W</c> are left alone when an expected value has
+    /// side effects (a call, an <see langword="await"/>, a conversion by a user-defined operator), as the fix would evaluate
+    /// the expected values in another order. In that order, or with expected values free of side effects, they are
+    /// reported.</summary>
+    [Test]
+    public Task OutOfOrder_ExpectedWithSideEffects_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public readonly struct Nominal
+            {
+                public static implicit operator float(Nominal nominal) => 1f;
+            }
+
+            public class Order
+            {
+                private static Task<float> Get(float value) => Task.FromResult(value);
+
+                public async Task Test(Vector3 v, Queue<float> q, Nominal nominal, float y)
+                {
+                    await Assert.That(v.Z).IsEqualTo(q.Dequeue()).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(q.Dequeue()).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(q.Dequeue()).Within(1e-3f);
+                    q.Clear();
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(await Get(2f)).Within(1e-3f);
+                    q.Clear();
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(nominal).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    q.Clear();
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(q.Dequeue()).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(await Get(2f)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(nominal).Within(1e-3f);
+                    q.Clear();
+                    {|MATHA001:await Assert.That(v.Z).IsEqualTo(-3f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(y).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(2 * 0.5f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A comment or a directive inside a statement of the group is left alone, as the fix would drop it, and so is
+    /// a label passed explicitly as the caller-expression text of <c>Assert.That</c>, <c>IsEqualTo</c> or
+    /// <c>IsApproximatelyEqualTo</c>. A statement that spans lines without either is reported.</summary>
+    [Test]
+    public Task CommentsInsideAndExplicitLabels_AreLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Inside
+            {
+                public async Task Test(Vector3 v)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f /* nominal */).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    v.X = 1f;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y)
+                        // the y axis
+                        .IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    v.X = 1f;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(/* z */ 3f).Within(1e-3f);
+                    v.X = 1f;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(/* tol */ 1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    v.X = 1f;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y)
+            #if true
+                        .IsEqualTo(2f)
+            #endif
+                        .Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    v.X = 1f;
+                    await Assert.That(v.X, "x axis").IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    v.X = 1f;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f, "two").Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    v.X = 1f;
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, 1e-3f);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(2f, 1e-3f);
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(3f, 1e-3f, "three");
+                    v.X = 1f;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y)
+                        .IsEqualTo(2f)
+                        .Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A statement with a syntax error, such as a missing semicolon or a missing parenthesis, is left alone, as the
+    /// IDE runs the analyzer while the code is typed.</summary>
+    /// <param name="statement">The statement for <c>Y</c>, with its error.</param>
+    [Test]
+    [Arguments("await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f)", DisplayName = "SyntaxError_MissingSemicolon")]
+    [Arguments("await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f;", DisplayName = "SyntaxError_MissingParenthesis")]
+    public async Task SyntaxErrors_AreLeftAlone(string statement, CancellationToken cancellationToken)
+    {
+        var source = AnalyzerHarness.Usings + "public class Typing\n{\n    public async Task Test(Vector3 v)\n    {\n"
+            + "        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);\n"
+            + "        " + statement + "\n"
+            + "        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);\n"
+            + "    }\n}\n";
+
+        var (errors, diagnostics) = await AnalyzerHarness.DiagnosticsOfCodeWithErrorsAsync(source, cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(errors).IsNotEmpty();
+            await Assert.That(diagnostics).IsEmpty();
+        }
+    }
+
+    /// <summary>A tolerance converted by a user-defined operator is left alone: the operator is a call, which the fix would
+    /// make once instead of once per component.</summary>
+    [Test]
+    public Task ToleranceThroughAUserDefinedConversion_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public readonly struct Tolerance
+            {
+                public static implicit operator float(Tolerance tolerance) => 1e-3f;
+            }
+
+            public class Conversions
+            {
+                public async Task Test(Vector3 v, Tolerance tolerance)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(tolerance);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(tolerance);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(tolerance);
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, tolerance);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(2f, tolerance);
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(3f, tolerance);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A call to <c>Assert.That</c>, a receiver or a tolerance written over several lines gives a message on one
+    /// line, with no white space inside the member accesses.</summary>
+    [Test]
+    public async Task MultiLineCalleeAndReceiver_MessageIsOneLine(CancellationToken cancellationToken)
+    {
+        const string body = """
+                    await Assert
+                        .That(pose.Position.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert
+                        .That(pose.Position.Y).IsEqualTo(2f).Within(1e-3f);
+                    await TUnit.Assertions
+                        .Assert.That<float>(pose.Position.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(pose
+                        .Place.X).IsApproximatelyEqualTo(1.0, 1e-9);
+                    await Assert.That(pose
+                        .Place.Y).IsApproximatelyEqualTo(2.0, 1e-9);
+                    await Assert.That(pose
+                        .Place.Z).IsApproximatelyEqualTo(3.0, 1e-9);
+                    await Assert.That(pose.Position.X).IsApproximatelyEqualTo(1f, 2 *
+                        1e-3f);
+                    await Assert.That(pose.Position.Y).IsApproximatelyEqualTo(2f, 2 * 1e-3f);
+                    await Assert.That(pose.Position.Z).IsApproximatelyEqualTo(3f, 2
+                        * 1e-3f);
+            """;
+        var source = AnalyzerHarness.Usings + Types + "public class Messages\n{\n    public async Task Test(Pose pose)\n    {\n" + body + "\n    }\n}\n";
+
+        var diagnostics = await AnalyzerHarness.DiagnosticsAsync(source, cancellationToken);
+
+        await Assert.That(diagnostics.Select(static d => d.GetMessage(CultureInfo.InvariantCulture))).IsEquivalentTo(
+        [
+            "The components of 'pose.Position' are asserted one by one: assert the value in one statement, 'await Assert.That(pose.Position).IsApproximatelyEqualTo(new Vector3(...), 1e-3f)'",
+            "The components of 'pose.Place' are asserted one by one: assert the value in one statement, 'await Assert.That((pose.Place.X, pose.Place.Y, pose.Place.Z)).IsApproximatelyEqualTo((...), 1e-9)'",
+            "The components of 'pose.Position' are asserted one by one: assert the value in one statement, 'await Assert.That(pose.Position).IsApproximatelyEqualTo(new Vector3(...), 2 * 1e-3f)'",
+        ]);
+    }
 }

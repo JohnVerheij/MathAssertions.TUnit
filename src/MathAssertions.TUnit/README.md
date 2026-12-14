@@ -203,7 +203,9 @@ await Assert.That(actual.Z).IsEqualTo(target.Z).Within(tolerance);
 await Assert.That(actual).IsApproximatelyEqualTo(new Vector3(target.X, target.Y, target.Z), tolerance);
 ```
 
-The fix checks the same: each component within the same absolute tolerance, and the failure lists the delta of every component instead of stopping at the first. [What the rule matches, what it leaves alone, and how to configure it.](https://mathassertions.dev/#analyzers)
+The failure lists the delta of every component instead of stopping at the first. The fix checks the same tolerance per component, except in three edge cases where the single assertion is stricter than `Within`: a `float` difference that `Within`'s `float` subtraction rounded onto the tolerance now fails (the difference is formed in `double`); a negative or NaN tolerance now throws `ArgumentOutOfRangeException`; and an infinite tolerance no longer matches a finite value with an infinite one, for `float` and `double` components.
+
+[What the rule matches, what it leaves alone, and how to configure it, on GitHub.](https://github.com/JohnVerheij/MathAssertions.TUnit#analyzers)
 
 ## Family
 

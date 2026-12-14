@@ -15,7 +15,10 @@ namespace MathAssertions.Analyzers;
 /// every component of <c>R</c>'s type: <c>X</c> and <c>Y</c> of a <c>Vector2</c>, <c>X</c>, <c>Y</c> and <c>Z</c> of a
 /// <c>Vector3</c>, <c>X</c>, <c>Y</c>, <c>Z</c> and <c>W</c> of a <c>Vector4</c> or a <c>Quaternion</c>, and those of
 /// another type whose <c>X</c>, <c>Y</c> and <c>Z</c> are <see langword="double"/> and that has no <c>W</c> or a
-/// <see langword="double"/> one. The diagnostic is on the first statement, with the others as additional locations.
+/// <see langword="double"/> one. Statements out of the order <c>X</c>, <c>Y</c>, <c>Z</c>, <c>W</c> are reported only when
+/// every expected value is a constant or free of side effects, and a statement with a syntax error, a comment or a
+/// directive inside it, or a label passed explicitly is not part of a group. The diagnostic is on the first statement,
+/// with the others as additional locations.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ComponentsAssertedOneByOneAnalyzer : DiagnosticAnalyzer
@@ -56,7 +59,7 @@ public sealed class ComponentsAssertedOneByOneAnalyzer : DiagnosticAnalyzer
                 MathDiagnostics.ComponentsAssertedOneByOne,
                 group.First.Statement.GetLocation(),
                 group.Assertions.Skip(1).Select(static assertion => assertion.Statement.GetLocation()),
-                group.First.Receiver.ToString(),
+                group.First.ReceiverText,
                 "await " + group.Render(forMessage: true)));
         }
     }

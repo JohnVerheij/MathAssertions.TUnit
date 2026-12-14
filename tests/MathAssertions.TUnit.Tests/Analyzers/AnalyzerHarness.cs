@@ -106,6 +106,18 @@ internal static class AnalyzerHarness
         return await AnalyzeAsync(compilation, cancellationToken);
     }
 
+    /// <summary>Runs the analyzer on a snippet with errors, as an IDE does on code being typed, and returns the compiler's
+    /// errors and the analyzer's diagnostics; analyzer exceptions fail the test.</summary>
+    /// <param name="source">The source, without markup.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The errors and the diagnostics, in source order.</returns>
+    internal static async Task<(IReadOnlyList<Diagnostic> Errors, IReadOnlyList<Diagnostic> Diagnostics)> DiagnosticsOfCodeWithErrorsAsync(string source, CancellationToken cancellationToken)
+    {
+        var compilation = Compile(source, static _ => true, cancellationToken);
+        var errors = compilation.GetDiagnostics(cancellationToken).Where(static d => d.Severity is DiagnosticSeverity.Error).ToList();
+        return (errors, await AnalyzeAsync(compilation, cancellationToken));
+    }
+
     /// <summary>
     /// Checks the marked diagnostics of <paramref name="markup"/>, applies the code fix of each, one after the other on the
     /// fixed code, and checks the text after the fixes. The fixed code must compile and must have no diagnostic left.
