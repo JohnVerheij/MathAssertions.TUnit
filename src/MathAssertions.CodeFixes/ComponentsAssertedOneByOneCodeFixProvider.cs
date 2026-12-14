@@ -17,9 +17,12 @@ namespace MathAssertions.CodeFixes;
 /// <c>await Assert.That(R).IsApproximatelyEqualTo(new Vector3(eX, eY, eZ), t);</c> for a <c>System.Numerics</c> type
 /// (the type named as the code can see it), or <c>await Assert.That((R.X, R.Y, R.Z)).IsApproximatelyEqualTo((eX, eY, eZ), t);</c>
 /// for a type whose components are <see langword="double"/>. The expected values go in component order (<c>X</c>,
-/// <c>Y</c>, <c>Z</c>, <c>W</c>); the analyzer reports statements in another order only when every expected value is a
-/// constant or free of side effects. <c>Assert.That</c> and the receiver are written on one line. The new statement keeps
-/// the leading trivia of the first statement and the trailing trivia of the last.
+/// <c>Y</c>, <c>Z</c>, <c>W</c>); the analyzer reports statements in another order only when every expected value is
+/// stable. <c>Assert.That</c> and the receiver are written on one line. The new statement keeps the leading trivia of the
+/// first statement and the trailing trivia of the last. The fix finds the group again with
+/// <see cref="ComponentGroup.FindAt"/>, which binds the single assertion where the group starts and keeps only a group
+/// whose assertion calls this package's <c>IsApproximatelyEqualTo</c>, so the fix, and fix all, which asks for each
+/// diagnostic's fix, never write a call that C# would bind to another method of that name.
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(ComponentsAssertedOneByOneCodeFixProvider))]
 [Shared]

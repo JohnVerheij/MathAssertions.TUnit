@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -467,14 +468,14 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
 
     /// <summary>A group in a scope of TUnit's <c>Assert.Multiple</c> is left alone, as each assertion there reports its own
     /// failure: the body of a <see langword="using"/> statement on it, and the statements after a <see langword="using"/>
-    /// declaration of it in the same or an enclosing block. Another resource, a method of another type named
+    /// declaration of it in the same or an enclosing block. A resource of another type, a method of another type named
     /// <c>Multiple</c>, and a declaration after the group do not count.</summary>
     [Test]
     public Task InAssertMultiple_IsLeftAlone(CancellationToken cancellationToken)
         => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
             public class Scopes
             {
-                private static IDisposable Scope() => new System.IO.MemoryStream();
+                private static System.IO.MemoryStream Scope() => new();
 
                 public async Task Test(Vector3 v, bool flag)
                 {
@@ -524,7 +525,119 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                         }
                     }
 
-                    static IDisposable Multiple() => new System.IO.MemoryStream();
+                    static System.IO.MemoryStream Multiple() => new();
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A scope of <c>Assert.Multiple</c> that a helper returns counts too, in a <see langword="using"/> statement
+    /// and in a <see langword="using"/> declaration, and so does one passed to the resource. The analyzer knows such a
+    /// scope by its type, the <see cref="IDisposable"/> that <c>Assert.Multiple</c> returns, so any resource of that type
+    /// counts, or by the call in the resource.</summary>
+    [Test]
+    public Task InAssertMultipleFromAHelper_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public sealed class Holder(IDisposable scope) : IDisposable
+            {
+                public void Dispose() => scope.Dispose();
+            }
+
+            public class Scopes
+            {
+                private static IDisposable Collect() => Assert.Multiple();
+
+                public async Task Returned(Vector3 v)
+                {
+                    using (Collect())
+                    {
+                        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+
+                    using (new Holder(Assert.Multiple()))
+                    {
+                        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+                }
+
+                public async Task Declared(Vector3 v)
+                {
+                    using var scope = Collect();
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A resource cast to the <see cref="IDisposable"/> that <c>Assert.Multiple</c> returns counts by the type
+    /// written, whatever the type before the cast: a disposable of another type, and the scope itself cast through
+    /// <see langword="object"/>.</summary>
+    [Test]
+    public Task InAssertMultipleCastToItsType_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public sealed class Resource : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+
+            public class Scopes
+            {
+                public async Task Cast(Vector3 v)
+                {
+                    using ((IDisposable)new Resource())
+                    {
+                        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+
+                    using ((IDisposable)(object)Assert.Multiple())
+                    {
+                        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A scope of <c>Assert.Multiple</c> held in a variable counts in a <see langword="using"/> statement on the
+    /// variable. A scope disposed by a call to <c>Dispose</c> in a <see langword="finally"/> block does not count.</summary>
+    [Test]
+    public Task InAssertMultipleHeldInAVariable_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Scopes
+            {
+                public async Task Held(Vector3 v)
+                {
+                    var scope = Assert.Multiple();
+                    using (scope)
+                    {
+                        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+                }
+
+                public async Task DisposedByHand(Vector3 v)
+                {
+                    var scope = Assert.Multiple();
+                    try
+                    {
+                        {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                        await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+                    finally
+                    {
+                        scope.Dispose();
+                    }
                 }
             }
             """, cancellationToken);
@@ -644,7 +757,8 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
 
     /// <summary>Statements out of the order <c>X</c>, <c>Y</c>, <c>Z</c>, <c>W</c> are left alone when an expected value has
     /// side effects (a call, an <see langword="await"/>, a conversion by a user-defined operator), as the fix would evaluate
-    /// the expected values in another order. In that order, or with expected values free of side effects, they are
+    /// the expected values in another order; so are statements in that order with side effects before the last one. In
+    /// that order with side effects in the last one only, or with expected values free of side effects, they are
     /// reported.</summary>
     [Test]
     public Task OutOfOrder_ExpectedWithSideEffects_IsLeftAlone(CancellationToken cancellationToken)
@@ -672,8 +786,12 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                     await Assert.That(v.X).IsEqualTo(nominal).Within(1e-3f);
                     await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
                     q.Clear();
-                    {|MATHA001:await Assert.That(v.X).IsEqualTo(q.Dequeue()).Within(1e-3f);|}
+                    await Assert.That(v.X).IsEqualTo(q.Dequeue()).Within(1e-3f);
                     await Assert.That(v.Y).IsEqualTo(await Get(2f)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(nominal).Within(1e-3f);
+                    q.Clear();
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(y).Within(1e-3f);
                     await Assert.That(v.Z).IsEqualTo(nominal).Within(1e-3f);
                     q.Clear();
                     {|MATHA001:await Assert.That(v.Z).IsEqualTo(-3f).Within(1e-3f);|}
@@ -682,6 +800,163 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                 }
             }
             """, cancellationToken);
+
+    /// <summary>One assertion reads the value before it evaluates the expected values, and the tolerance after them, so
+    /// statements in the order <c>X</c>, <c>Y</c>, <c>Z</c>, <c>W</c> are left alone when an expected value could change
+    /// what a later statement reads: one with side effects before the last statement, which could change a component read
+    /// after it (an assignment to the value, a call that changes the object it reads) for a vector, a quaternion and
+    /// <see langword="double"/> components; and one in the last statement when the tolerance is not a constant, which it
+    /// could change. Under a constant tolerance, the last expected value may have side effects.</summary>
+    [Test]
+    public Task InOrder_ExpectedThatCanChangeALaterRead_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
+            public class Reads
+            {
+                private static double Move(Position position)
+                {
+                    position.Z = 3.0;
+                    return 1.0;
+                }
+
+                public async Task Test(Position place, Vector3 a, Queue<float> q)
+                {
+                    Vector2 v = default;
+                    await Assert.That(v.X).IsApproximatelyEqualTo((v.Y = 1f) - 1f, 0f);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(1f, 0f);
+                    Quaternion r = default;
+                    await Assert.That(r.X).IsEqualTo(0f).Within(0f);
+                    await Assert.That(r.Y).IsEqualTo(0f).Within(0f);
+                    await Assert.That(r.Z).IsEqualTo((r.W = 1f) - 1f).Within(0f);
+                    await Assert.That(r.W).IsEqualTo(1f).Within(0f);
+                    Point p = default;
+                    await Assert.That(p.X).IsEqualTo((p.Y = 2.0) - 2.0).Within(0.0);
+                    await Assert.That(p.Y).IsEqualTo(2.0).Within(0.0);
+                    await Assert.That(p.Z).IsEqualTo(0.0).Within(0.0);
+                    place.Z = 0.0;
+                    await Assert.That(place.X).IsApproximatelyEqualTo(Move(place), 1e-9);
+                    await Assert.That(place.Y).IsApproximatelyEqualTo(0.0, 1e-9);
+                    await Assert.That(place.Z).IsApproximatelyEqualTo(3.0, 1e-9);
+                    var tolerance = 0f;
+                    await Assert.That(a.X).IsEqualTo(1f).Within(tolerance);
+                    await Assert.That(a.Y).IsEqualTo(2f).Within(tolerance);
+                    await Assert.That(a.Z).IsEqualTo((tolerance = 1f) + 2f).Within(tolerance);
+                    {|MATHA001:await Assert.That(a.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(a.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(a.Z).IsEqualTo(q.Dequeue()).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A built-in operator on values free of side effects, and a method of <c>Math</c> or <c>MathF</c> on them, is
+    /// free of side effects too: as an expected value in any order of the statements, and as a tolerance. A user-defined
+    /// operator, a conversion from <see langword="dynamic"/> (which can call one), a method with an <see langword="out"/>
+    /// parameter, another method, and any of these on a value with side effects are not.</summary>
+    [Test]
+    public Task OperatorsAndMathMethods_AreFreeOfSideEffects(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public readonly struct Nominal
+            {
+                public static float operator -(Nominal nominal) => -1f;
+
+                public static float operator +(Nominal nominal, float value) => value;
+            }
+
+            public class Pure
+            {
+                private static float Next() => 1f;
+
+                public async Task Test(Vector3 v, Vector3 start, float angle, float tolerance, int a, int b, Nominal nominal, dynamic d)
+                {
+                    {|MATHA001:await Assert.That(v.Y).IsEqualTo(start.Y + 1f).Within(2 * tolerance);|}
+                    await Assert.That(v.X).IsEqualTo(-start.X).Within(2 * tolerance);
+                    await Assert.That(v.Z).IsEqualTo(MathF.Cos(angle) * 2f).Within(2 * tolerance);
+                    {|MATHA001:await Assert.That(v.Z).IsEqualTo(Math.Max(a, b)).Within(MathF.Abs(tolerance));|}
+                    await Assert.That(v.X).IsEqualTo((float)Math.Sqrt(angle)).Within(MathF.Abs(tolerance));
+                    await Assert.That(v.Y).IsEqualTo(1f - MathF.Sin(angle)).Within(MathF.Abs(tolerance));
+                    await Assert.That(v.Y).IsEqualTo(-nominal).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(nominal + 1f).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(-Next()).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(Next() + 1f).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(angle + Next()).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(MathF.Cos(Next())).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(Math.DivRem(a, b, out _)).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(Next()).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)d).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)(d + 1f)).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A group whose single assertion would call another <c>IsApproximatelyEqualTo</c> is left alone: one the
+    /// project declares in an enclosing namespace, for a <c>Vector3</c> and for a tuple of three <see langword="double"/>
+    /// values, which C# picks before this package's, so that the fix would check something else or nothing. A group of
+    /// another type is reported.</summary>
+    [Test]
+    public Task OwnIsApproximatelyEqualToOfTheValue_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
+            namespace Own
+            {
+                public static class OwnAssertions
+                {
+                    public static Task IsApproximatelyEqualTo(this IAssertionSource<Vector3> source, Vector3 expected, double tolerance)
+                        => Task.CompletedTask;
+
+                    public static Task IsApproximatelyEqualTo(this IAssertionSource<(double, double, double)> source, (double, double, double) expected, double tolerance)
+                        => Task.CompletedTask;
+                }
+
+                public class UsesOwn
+                {
+                    public async Task Test(Vector3 v, Position p, Vector2 w)
+                    {
+                        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                        await Assert.That(p.X).IsEqualTo(1.0).Within(1e-9);
+                        await Assert.That(p.Y).IsEqualTo(2.0).Within(1e-9);
+                        await Assert.That(p.Z).IsEqualTo(3.0).Within(1e-9);
+                        {|MATHA001:await Assert.That(w.X).IsEqualTo(1f).Within(1e-3f);|}
+                        await Assert.That(w.Y).IsEqualTo(2f).Within(1e-3f);
+                    }
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A project that references TUnit but not MathAssertions.TUnit gets no diagnostic: no single assertion there
+    /// compiles.</summary>
+    [Test]
+    public Task WithoutTheAdapter_ReportsNothing(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class NoAdapter
+            {
+                public async Task Test(Vector3 v)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, static fileName => !fileName.StartsWith("MathAssertions", StringComparison.Ordinal), cancellationToken);
 
     /// <summary>A comment or a directive inside a statement of the group is left alone, as the fix would drop it, and so is
     /// a label passed explicitly as the caller-expression text of <c>Assert.That</c>, <c>IsEqualTo</c> or

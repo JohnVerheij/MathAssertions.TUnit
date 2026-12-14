@@ -40,13 +40,24 @@ internal sealed class ComponentGroup
     /// <summary>Gets the first assertion, where the diagnostic is reported.</summary>
     public ComponentAssertion First => Assertions[0];
 
-    /// <summary>Finds the groups of a block, in source order.</summary>
+    /// <summary>Finds the groups of a block, in source order. A block with fewer than two statements that can be component
+    /// assertions by their syntax (<see cref="ComponentAssertion.IsCandidate"/>) has none, and is skipped without an
+    /// allocation or any semantic analysis.</summary>
     /// <param name="block">The block.</param>
     /// <param name="model">The semantic model of its tree.</param>
     /// <param name="symbols">The symbols of the compilation.</param>
     /// <param name="cancellationToken">The analysis token.</param>
     /// <returns>The groups.</returns>
     public static IEnumerable<ComponentGroup> Find(SyntaxNode block, SemanticModel model, MathSymbols symbols, CancellationToken cancellationToken)
+        => HasTwoCandidates(block) ? FindInBlock(block, model, symbols, cancellationToken) : [];
+
+    /// <summary>Finds the groups of a block, in source order.</summary>
+    /// <param name="block">The block.</param>
+    /// <param name="model">The semantic model of its tree.</param>
+    /// <param name="symbols">The symbols of the compilation.</param>
+    /// <param name="cancellationToken">The analysis token.</param>
+    /// <returns>The groups.</returns>
+    private static IEnumerable<ComponentGroup> FindInBlock(SyntaxNode block, SemanticModel model, MathSymbols symbols, CancellationToken cancellationToken)
     {
         var run = new List<ComponentAssertion>();
         foreach (var statement in block.ChildNodes().OfType<StatementSyntax>())
@@ -72,6 +83,25 @@ internal sealed class ComponentGroup
         {
             yield return last;
         }
+    }
+
+    /// <summary>Whether a block has at least two statements that can be component assertions by their syntax, looked at
+    /// through the block's list of children, a value type, so without an allocation.</summary>
+    /// <param name="block">The block.</param>
+    /// <returns>Whether it has.</returns>
+    private static bool HasTwoCandidates(SyntaxNode block)
+    {
+        var children = block.ChildNodesAndTokens();
+        var candidates = 0;
+        for (var index = 0; index < children.Count && candidates < 2; index++)
+        {
+            if (ComponentAssertion.IsCandidate(children[index].AsNode()))
+            {
+                candidates++;
+            }
+        }
+
+        return candidates is 2;
     }
 
     /// <summary>Finds the group whose first statement is at <paramref name="span"/>, for the code fix.</summary>
@@ -137,10 +167,12 @@ internal sealed class ComponentGroup
     /// <param name="run">The run.</param>
     /// <param name="model">The semantic model.</param>
     /// <param name="symbols">The symbols of the compilation.</param>
-    /// <returns>The group, or <see langword="null"/> when the run is a single statement, runs in an <c>Assert.Multiple</c>
-    /// scope (where each assertion reports its own failure, a form the README offers for a separate check per axis),
-    /// asserts only some components (no single assertion says "only X and Y"), or is out of component order with an
-    /// expected value that the fix could not move.</returns>
+    /// <returns>The group, or <see langword="null"/> when the run is a single statement, may run in an
+    /// <c>Assert.Multiple</c> scope (where each assertion reports its own failure, a form the README offers for a separate
+    /// check per axis; see <see cref="InAssertMultiple"/>),
+    /// asserts only some components (no single assertion says "only X and Y"), has an expected value whose side effects
+    /// one assertion could see in another order (see <see cref="ReadsTheSameValues"/>), or would call another
+    /// <c>IsApproximatelyEqualTo</c> than this package's.</returns>
     private static ComponentGroup? Close(List<ComponentAssertion> run, SemanticModel model, MathSymbols symbols)
     {
         if (run.Count < 2 || InAssertMultiple(run[0].Operation, symbols))
@@ -154,41 +186,54 @@ internal sealed class ComponentGroup
         var components = numerics ?? DoubleComponents(type, model, run[0].Statement.SpanStart);
         string[] asserted = [.. ComponentAssertion.Order.Where(
             component => run.Exists(assertion => string.Equals(assertion.Component, component, StringComparison.Ordinal)))];
-        return string.Equals(string.Concat(asserted), components, StringComparison.Ordinal) && MayReorder(run, asserted)
-            ? new ComponentGroup([.. run], asserted, numericsType)
-            : null;
+        if (!string.Equals(string.Concat(asserted), components, StringComparison.Ordinal) || !ReadsTheSameValues(run, asserted))
+        {
+            return null;
+        }
+
+        var group = new ComponentGroup([.. run], asserted, numericsType);
+        return group.CallsThePackage(model, symbols) ? group : null;
     }
 
-    /// <summary>Whether the fix may write the expected values in component order: the statements are in that order
-    /// already, or every expected value is a constant or free of side effects, so that evaluating them in another order
-    /// changes nothing.</summary>
+    /// <summary>
+    /// Whether one assertion sees the values the statements see. Each statement reads its component, then evaluates its
+    /// expected value, then the tolerance; the single assertion reads the value first, then evaluates the expected values
+    /// in component order, then the tolerance once. So every expected value but the last statement's must be stable:
+    /// evaluating it changes nothing that a later statement reads. The last one may have side effects only when the
+    /// statements are in component order, so that the fix evaluates it last as well, after every read of the value, and
+    /// the tolerance is a constant, which it cannot change.
+    /// </summary>
     /// <param name="run">The run, in the order of the statements.</param>
     /// <param name="ordered">Its components in component order.</param>
-    /// <returns>Whether it may.</returns>
-    private static bool MayReorder(List<ComponentAssertion> run, string[] ordered)
-        => run.Select(static assertion => assertion.Component).SequenceEqual(ordered, StringComparer.Ordinal)
-            || run.TrueForAll(static assertion => assertion.ExpectedIsStable);
+    /// <returns>Whether it does.</returns>
+    private static bool ReadsTheSameValues(List<ComponentAssertion> run, string[] ordered)
+    {
+        var last = run[run.Count - 1];
+        return run.TrueForAll(assertion => assertion.ExpectedIsStable || ReferenceEquals(assertion, last))
+            && (last.ExpectedIsStable
+                || (last.ToleranceIsConstant && run.Select(static assertion => assertion.Component).SequenceEqual(ordered, StringComparer.Ordinal)));
+    }
 
-    /// <summary>Whether an operation runs in a scope of TUnit's <c>Assert.Multiple</c>: in the body of a
-    /// <see langword="using"/> statement on one, or after a <see langword="using"/> declaration of one in its block or an
-    /// enclosing block.</summary>
+    /// <summary>Whether an operation may run in a scope of TUnit's <c>Assert.Multiple</c>: in the body of a
+    /// <see langword="using"/> statement, or after a <see langword="using"/> declaration in its block or an enclosing
+    /// block, whose resource may be one (see <see cref="MayBeAScope"/>).</summary>
     /// <param name="operation">The operation.</param>
     /// <param name="symbols">The symbols of the compilation.</param>
-    /// <returns>Whether it does.</returns>
+    /// <returns>Whether it may.</returns>
     private static bool InAssertMultiple(IOperation operation, MathSymbols symbols)
     {
         for (var node = operation; node.Parent is { } parent; node = parent)
         {
             var child = node;
-            IEnumerable<IOperation> scopes = parent switch
+            IEnumerable<IOperation> resources = parent switch
             {
                 IUsingOperation usingStatement => [usingStatement.Resources],
-                IBlockOperation block => block.Operations.TakeWhile(statement => !ReferenceEquals(statement, child)).OfType<IUsingDeclarationOperation>(),
+                IBlockOperation block => block.Operations.TakeWhile(statement => !ReferenceEquals(statement, child))
+                    .OfType<IUsingDeclarationOperation>()
+                    .Select(static declaration => declaration.DeclarationGroup),
                 _ => [],
             };
-            if (scopes.SelectMany(static scope => scope.DescendantsAndSelf())
-                .OfType<IInvocationOperation>()
-                .Any(invocation => symbols.IsAssertMultiple(invocation.TargetMethod)))
+            if (resources.Any(resource => MayBeAScope(resource, symbols)))
             {
                 return true;
             }
@@ -196,6 +241,23 @@ internal sealed class ComponentGroup
 
         return false;
     }
+
+    /// <summary>Whether the resource of a <see langword="using"/> statement or declaration may be a scope of
+    /// <c>Assert.Multiple</c>: it has the type <c>Assert.Multiple</c> returns (an expression of that type as written, a
+    /// cast to it included, or a variable declared with it), as a scope held in a variable or returned by a helper does,
+    /// or it calls <c>Assert.Multiple</c>.
+    /// That type is <c>System.IDisposable</c>, so any resource of that type counts: the analyzer cannot tell the scope
+    /// from another one, and a group left alone costs less than a group reported where each assertion should report its
+    /// own failure.</summary>
+    /// <param name="resource">The resource: an expression, or the declaration of the variables.</param>
+    /// <param name="symbols">The symbols of the compilation.</param>
+    /// <returns>Whether it may.</returns>
+    private static bool MayBeAScope(IOperation resource, MathSymbols symbols)
+        => (resource is IVariableDeclarationGroupOperation group
+                ? group.Declarations.SelectMany(static declaration => declaration.Declarators)
+                    .Any(declarator => MathSymbols.Is(declarator.Symbol.Type, symbols.MultipleScope))
+                : MathSymbols.Is(resource.Type, symbols.MultipleScope))
+            || resource.DescendantsAndSelf().OfType<IInvocationOperation>().Any(invocation => symbols.IsAssertMultiple(invocation.TargetMethod));
 
     /// <summary>Gets the components of a type that has <see langword="double"/> <c>X</c>, <c>Y</c> and <c>Z</c>, and no
     /// <c>W</c> or a <see langword="double"/> one: the types of the tuple form. A component is an instance field or
@@ -244,4 +306,18 @@ internal sealed class ComponentGroup
     /// <returns>The assertion.</returns>
     private ComponentAssertion Assertion(string component)
         => Assertions.First(assertion => string.Equals(assertion.Component, component, StringComparison.Ordinal));
+
+    /// <summary>Whether the single assertion, bound where the group's first statement is, calls an
+    /// <c>IsApproximatelyEqualTo</c> of MathAssertions.TUnit. An applicable method of that name that the code declares in
+    /// an enclosing namespace comes first in C#'s lookup and would be called instead, checking something else or nothing;
+    /// and a project without MathAssertions.TUnit has none to call.</summary>
+    /// <param name="model">The semantic model.</param>
+    /// <param name="symbols">The symbols of the compilation.</param>
+    /// <returns>Whether it does.</returns>
+    private bool CallsThePackage(SemanticModel model, MathSymbols symbols)
+        => model.GetSpeculativeSymbolInfo(
+                First.Statement.SpanStart,
+                SyntaxFactory.ParseExpression(Render(forMessage: false)),
+                SpeculativeBindingOption.BindAsExpression).Symbol is IMethodSymbol method
+            && MathSymbols.Is(method.ContainingAssembly, symbols.Adapter);
 }

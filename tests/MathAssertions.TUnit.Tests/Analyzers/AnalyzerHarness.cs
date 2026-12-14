@@ -151,16 +151,33 @@ internal static class AnalyzerHarness
         await CheckFixedAsync(document, fixedSource, cancellationToken);
     }
 
-    /// <summary>Applies the fix-all of the code fix to the whole document and checks the text after it.</summary>
+    /// <summary>Applies the fix-all of the code fix to the whole document, handing it the analyzer's diagnostics, and checks
+    /// the text after it.</summary>
     /// <param name="source">The source, without markup.</param>
     /// <param name="fixedSource">The exact text after the fixes.</param>
     /// <param name="cancellationToken">The test's token.</param>
     /// <returns>A task that completes when the check passed.</returns>
-    internal static async Task VerifyFixAllAsync(string source, string fixedSource, CancellationToken cancellationToken)
+    internal static Task VerifyFixAllAsync(string source, string fixedSource, CancellationToken cancellationToken)
+        => VerifyFixAllAsync(source, fixedSource, static _ => [], cancellationToken);
+
+    /// <summary>Applies the fix-all of the code fix to the whole document, handing it the analyzer's diagnostics and one
+    /// more at each node that <paramref name="stale"/> selects, as one left from an earlier analysis of the code, and
+    /// checks the text after it.</summary>
+    /// <param name="source">The source, without markup.</param>
+    /// <param name="fixedSource">The exact text after the fixes.</param>
+    /// <param name="stale">Selects the nodes of the document's root that get a diagnostic the analyzer does not report.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>A task that completes when the check passed.</returns>
+    internal static async Task VerifyFixAllAsync(string source, string fixedSource, Func<SyntaxNode, IEnumerable<SyntaxNode>> stale, CancellationToken cancellationToken)
     {
         using var workspace = new AdhocWorkspace();
         var document = CreateDocument(workspace, source);
-        var diagnostics = await DocumentDiagnosticsAsync(document, cancellationToken);
+        var root = (await document.GetSyntaxRootAsync(cancellationToken))!;
+        IReadOnlyList<Diagnostic> diagnostics =
+        [
+            .. await DocumentDiagnosticsAsync(document, cancellationToken),
+            .. stale(root).Select(static node => Diagnostic.Create(MathDiagnostics.ComponentsAssertedOneByOne, node.GetLocation(), "...", "...")),
+        ];
         var provider = new ComponentsAssertedOneByOneCodeFixProvider();
         var context = new FixAllContext(
             document,

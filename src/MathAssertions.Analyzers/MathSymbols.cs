@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace MathAssertions.Analyzers;
@@ -21,9 +22,13 @@ internal sealed class MathSymbols
     {
         Assert = compilation.GetTypeByMetadataName("TUnit.Assertions.Assert");
         AssertionsAssembly = Assert?.ContainingAssembly;
+        MultipleScope = Assert?.GetMembers("Multiple").OfType<IMethodSymbol>().FirstOrDefault()?.ReturnType;
         ToleranceBasedEquals = compilation.GetTypeByMetadataName("TUnit.Assertions.Conditions.ToleranceBasedEqualsAssertion`2");
         ScalarAssertions = compilation.GetTypesByMetadataName("TUnit.Assertions.Extensions.ScalarAssertions")
             .FirstOrDefault(static type => string.Equals(type.ContainingAssembly.Name, AdapterAssembly, StringComparison.Ordinal));
+        Adapter = ScalarAssertions?.ContainingAssembly;
+        SystemMath = compilation.GetTypeByMetadataName("System.Math");
+        SystemMathF = compilation.GetTypeByMetadataName("System.MathF");
         Vector2 = compilation.GetTypeByMetadataName("System.Numerics.Vector2");
         Vector3 = compilation.GetTypeByMetadataName("System.Numerics.Vector3");
         Vector4 = compilation.GetTypeByMetadataName("System.Numerics.Vector4");
@@ -37,6 +42,10 @@ internal sealed class MathSymbols
     /// that return an assertion with <c>Within</c>.</summary>
     public IAssemblySymbol? AssertionsAssembly { get; }
 
+    /// <summary>Gets the type TUnit's <c>Assert.Multiple</c> returns, <c>System.IDisposable</c>: a resource of this type
+    /// may be its scope.</summary>
+    public ITypeSymbol? MultipleScope { get; }
+
     /// <summary>Gets TUnit's <c>ToleranceBasedEqualsAssertion&lt;TValue, TTolerance&gt;</c>, which declares <c>Within</c>.</summary>
     public INamedTypeSymbol? ToleranceBasedEquals { get; }
 
@@ -44,6 +53,16 @@ internal sealed class MathSymbols
     /// declares the <c>IsApproximatelyEqualTo</c> extensions of <c>IAssertionSource&lt;double&gt;</c> and
     /// <c>IAssertionSource&lt;float&gt;</c>.</summary>
     public INamedTypeSymbol? ScalarAssertions { get; }
+
+    /// <summary>Gets the MathAssertions.TUnit assembly, whose generated <c>IsApproximatelyEqualTo</c> extensions the code fix
+    /// calls.</summary>
+    public IAssemblySymbol? Adapter { get; }
+
+    /// <summary>Gets <c>System.Math</c>.</summary>
+    public INamedTypeSymbol? SystemMath { get; }
+
+    /// <summary>Gets <c>System.MathF</c>.</summary>
+    public INamedTypeSymbol? SystemMathF { get; }
 
     /// <summary>Gets <c>System.Numerics.Vector2</c>.</summary>
     public INamedTypeSymbol? Vector2 { get; }
@@ -70,12 +89,13 @@ internal sealed class MathSymbols
         => expected is not null && SymbolEqualityComparer.Default.Equals(symbol, expected);
 
     /// <summary>Skips the conversions around an operation that run no code of their own. A conversion by a user-defined
-    /// operator calls that operator, so it is not skipped.</summary>
+    /// operator calls that operator, and a conversion from <see langword="dynamic"/> can call one at run time, so neither
+    /// is skipped.</summary>
     /// <param name="operation">The operation.</param>
     /// <returns>The first operation that is not such a conversion.</returns>
     public static IOperation SkipConversions(IOperation operation)
     {
-        while (operation is IConversionOperation { OperatorMethod: null } conversion)
+        while (operation is IConversionOperation { OperatorMethod: null } conversion && !conversion.GetConversion().IsDynamic)
         {
             operation = conversion.Operand;
         }
@@ -140,6 +160,13 @@ internal sealed class MathSymbols
     public bool IsScalarApproximatelyEqualTo(IMethodSymbol method)
         => string.Equals(method.Name, "IsApproximatelyEqualTo", StringComparison.Ordinal)
             && Is(method.ContainingType, ScalarAssertions);
+
+    /// <summary>Whether <paramref name="method"/> is a method of <c>System.Math</c> or <c>System.MathF</c>, which compute
+    /// their result from their arguments alone and change nothing but the arguments they take by reference.</summary>
+    /// <param name="method">The invoked method.</param>
+    /// <returns>Whether it is.</returns>
+    public bool IsMathMethod(IMethodSymbol method)
+        => Is(method.ContainingType, SystemMath) || Is(method.ContainingType, SystemMathF);
 
     /// <summary>Gets the components of a <c>System.Numerics</c> type that has a single-assertion form.</summary>
     /// <param name="type">The type of the asserted value.</param>

@@ -13,11 +13,12 @@ namespace MathAssertions.Analyzers;
 /// A statement that asserts one component of a value within a tolerance, in one of two forms:
 /// <c>await Assert.That(R.C).IsEqualTo(e).Within(t);</c> (TUnit) or
 /// <c>await Assert.That(R.C).IsApproximatelyEqualTo(e, t);</c> (MathAssertions' scalar overloads). <c>R</c> is free of side
-/// effects (a local, a parameter, <see langword="this"/>, or a chain of fields and properties without arguments), <c>C</c>
-/// is <c>X</c>, <c>Y</c>, <c>Z</c> or <c>W</c>, and <c>t</c> is a constant or free of side effects too, so that one
-/// assertion on the whole value evaluates them once without changing what the test does. The statement has no syntax
-/// error, no comment or directive inside it, and no argument besides <c>R.C</c>, <c>e</c> and <c>t</c> (such as a label
-/// for <c>Assert.That</c>), so the fix drops nothing of it.
+/// effects (a local, a parameter, <see langword="this"/>, or a chain of fields and properties without arguments, a
+/// property getter taken to be free of side effects, as the .NET design guidelines require), <c>C</c> is <c>X</c>,
+/// <c>Y</c>, <c>Z</c> or <c>W</c>, and <c>t</c> is stable (see <see cref="IsStable"/>), so that one assertion on the whole
+/// value evaluates them once without changing what the test does. The statement has no syntax error, no comment or
+/// directive inside it, and no argument besides <c>R.C</c>, <c>e</c> and <c>t</c> (such as a label for
+/// <c>Assert.That</c>), so the fix drops nothing of it.
 /// </summary>
 internal sealed class ComponentAssertion
 {
@@ -32,8 +33,9 @@ internal sealed class ComponentAssertion
     /// <param name="receiverType">The type of <paramref name="receiver"/>.</param>
     /// <param name="component">The asserted component.</param>
     /// <param name="expected">The expected value of the component.</param>
-    /// <param name="expectedIsStable">Whether the expected value is a constant or free of side effects.</param>
+    /// <param name="expectedIsStable">Whether the expected value is stable.</param>
     /// <param name="tolerance">The tolerance.</param>
+    /// <param name="toleranceIsConstant">Whether the tolerance is a constant.</param>
     private ComponentAssertion(
         StatementSyntax statement,
         IOperation operation,
@@ -43,7 +45,8 @@ internal sealed class ComponentAssertion
         string component,
         SyntaxNode expected,
         bool expectedIsStable,
-        SyntaxNode tolerance)
+        SyntaxNode tolerance,
+        bool toleranceIsConstant)
     {
         Statement = statement;
         Operation = operation;
@@ -54,6 +57,7 @@ internal sealed class ComponentAssertion
         Expected = expected;
         ExpectedIsStable = expectedIsStable;
         Tolerance = tolerance;
+        ToleranceIsConstant = toleranceIsConstant;
     }
 
     /// <summary>Gets the statement.</summary>
@@ -82,12 +86,16 @@ internal sealed class ComponentAssertion
     /// <summary>Gets the expression of the expected value of the component.</summary>
     public SyntaxNode Expected { get; }
 
-    /// <summary>Gets a value indicating whether <see cref="Expected"/> is a constant or free of side effects, so that the
-    /// fix may evaluate it in another order.</summary>
+    /// <summary>Gets a value indicating whether <see cref="Expected"/> is stable (see <see cref="IsStable"/>): the fix may
+    /// evaluate it in another order, and evaluating it changes nothing that another statement reads.</summary>
     public bool ExpectedIsStable { get; }
 
     /// <summary>Gets the expression of the tolerance.</summary>
     public SyntaxNode Tolerance { get; }
+
+    /// <summary>Gets a value indicating whether <see cref="Tolerance"/> is a constant, which no expected value can
+    /// change.</summary>
+    public bool ToleranceIsConstant { get; }
 
     /// <summary>Reads a statement as a component assertion.</summary>
     /// <param name="statement">The statement.</param>
@@ -101,7 +109,7 @@ internal sealed class ComponentAssertion
             || model.GetOperation(awaited, cancellationToken) is not IInvocationOperation assertion
             || Shape(assertion, symbols) is not (var source, var expected, var tolerance)
             || ReadSource(source, symbols) is not (var that, var receiver, var access)
-            || !IsStable(tolerance)
+            || !IsStable(tolerance, symbols)
             // The fix would drop a comment or a directive inside the statement.
             || !IsBlank(Inside(statement)))
         {
@@ -116,8 +124,9 @@ internal sealed class ComponentAssertion
             receiver.Type,
             access.Name.Identifier.ValueText,
             expected.Syntax,
-            IsStable(expected),
-            tolerance.Syntax);
+            IsStable(expected, symbols),
+            tolerance.Syntax,
+            tolerance.ConstantValue.HasValue);
     }
 
     /// <summary>Whether trivia is only white space and line ends.</summary>
@@ -140,14 +149,33 @@ internal sealed class ComponentAssertion
     /// <returns>The text.</returns>
     internal static string OneLine(SyntaxNode expression) => expression.NormalizeWhitespace().ToString();
 
-    /// <summary>Gets the expression that a statement <c>await e;</c> awaits. A statement with a syntax error, such as code
-    /// being typed, is left alone.</summary>
-    /// <param name="statement">The statement.</param>
-    /// <returns><c>e</c>, or <see langword="null"/> for another statement or one with a syntax error.</returns>
-    private static ExpressionSyntax? Awaited(StatementSyntax statement)
-        => statement is ExpressionStatementSyntax { Expression: AwaitExpressionSyntax awaited, ContainsDiagnostics: false }
-            ? awaited.Expression
+    /// <summary>Whether a statement can be a component assertion by its syntax alone: <c>await e.Within(...);</c> or
+    /// <c>await e.IsApproximatelyEqualTo(...);</c> without a syntax error. A block with fewer than two such statements has
+    /// no group, and costs no semantic analysis.</summary>
+    /// <param name="node">A child of a block: a statement, or one of its braces.</param>
+    /// <returns>Whether it can.</returns>
+    public static bool IsCandidate(SyntaxNode? node) => Awaited(node) is not null;
+
+    /// <summary>Gets the call that a statement <c>await e.Within(...);</c> or <c>await e.IsApproximatelyEqualTo(...);</c>
+    /// awaits, by the syntax alone, so that no other statement costs semantic analysis. A statement with a syntax error,
+    /// such as code being typed, is left alone.</summary>
+    /// <param name="node">The statement, or another node.</param>
+    /// <returns>The call, or <see langword="null"/> for another node or a statement with a syntax error.</returns>
+    private static InvocationExpressionSyntax? Awaited(SyntaxNode? node)
+        => node is ExpressionStatementSyntax
+        {
+            Expression: AwaitExpressionSyntax { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call },
+            ContainsDiagnostics: false,
+        }
+            && IsAssertionName(access.Name.Identifier.ValueText)
+            ? call
             : null;
+
+    /// <summary>Whether a method name is one of the awaited calls of the two assertion forms.</summary>
+    /// <param name="name">The name of the called method.</param>
+    /// <returns>Whether it is <c>Within</c> or <c>IsApproximatelyEqualTo</c>.</returns>
+    private static bool IsAssertionName(string name)
+        => string.Equals(name, "Within", StringComparison.Ordinal) || string.Equals(name, "IsApproximatelyEqualTo", StringComparison.Ordinal);
 
     /// <summary>Reads the two assertion forms: TUnit's <c>IsEqualTo(e).Within(t)</c> and MathAssertions'
     /// <c>IsApproximatelyEqualTo(e, t)</c>, each with no other argument passed.</summary>
@@ -202,16 +230,46 @@ internal sealed class ComponentAssertion
             ? that
             : null;
 
-    /// <summary>Whether a value is the same however often and in whatever order it is evaluated: a constant, or free of
-    /// side effects. A conversion by a user-defined operator calls the operator, so it is neither.</summary>
-    /// <param name="value">The tolerance or the expected value.</param>
+    /// <summary>Whether a value is stable: evaluating it changes nothing, so it is the same however often and in whatever
+    /// order it is evaluated, and it does not change what the code around it reads. A constant; an expression free of side
+    /// effects (see <see cref="IsSideEffectFree"/>); a built-in operator on stable values (<c>start.X + 1f</c>, <c>-y</c>);
+    /// or a method of <c>System.Math</c> or <c>System.MathF</c> that takes every argument by value, on stable values
+    /// (<c>MathF.Cos(angle)</c>). A conversion by a user-defined operator calls the operator, as does a user-defined
+    /// operator, and a conversion from <see langword="dynamic"/> can call one, so none of them is stable.</summary>
+    /// <param name="value">The tolerance, the expected value, or a part of one.</param>
+    /// <param name="symbols">The symbols of the compilation.</param>
     /// <returns>Whether it is stable.</returns>
-    private static bool IsStable(IOperation value)
-        => value.ConstantValue.HasValue || IsSideEffectFree(MathSymbols.SkipConversions(value));
+    private static bool IsStable(IOperation value, MathSymbols symbols)
+        => value.ConstantValue.HasValue || IsStableOperation(MathSymbols.SkipConversions(value), symbols);
+
+    /// <summary>Whether an operation that is not a constant, with no conversion around it that runs no code, is stable
+    /// (see <see cref="IsStable"/>).</summary>
+    /// <param name="operation">The operation.</param>
+    /// <param name="symbols">The symbols of the compilation.</param>
+    /// <returns>Whether it is stable.</returns>
+    private static bool IsStableOperation(IOperation operation, MathSymbols symbols) => operation switch
+    {
+        IUnaryOperation unary => IsBuiltInOnStable(unary.OperatorMethod, [unary.Operand], symbols),
+        IBinaryOperation binary => IsBuiltInOnStable(binary.OperatorMethod, [binary.LeftOperand, binary.RightOperand], symbols),
+        IInvocationOperation call => symbols.IsMathMethod(call.TargetMethod)
+            && call.TargetMethod.Parameters.All(static parameter => parameter.RefKind is RefKind.None)
+            && call.Arguments.All(argument => IsStable(argument.Value, symbols)),
+        _ => IsSideEffectFree(operation),
+    };
+
+    /// <summary>Whether an operator is built in (no user-defined method implements it) and its operands are stable.</summary>
+    /// <param name="operatorMethod">The method that implements the operator, or <see langword="null"/> for a built-in
+    /// operator.</param>
+    /// <param name="operands">The operands.</param>
+    /// <param name="symbols">The symbols of the compilation.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsBuiltInOnStable(IMethodSymbol? operatorMethod, IOperation[] operands, MathSymbols symbols)
+        => operatorMethod is null && Array.TrueForAll(operands, operand => IsStable(operand, symbols));
 
     /// <summary>Whether evaluating an expression once instead of several times cannot change what a test does: a local, a
     /// parameter, <see langword="this"/>, or a field or a property without arguments of such an expression or of a
-    /// type. The chain is walked in a loop, from the last member to its root.</summary>
+    /// type. A property getter is taken to be free of side effects, as the .NET design guidelines require. The chain is
+    /// walked in a loop, from the last member to its root.</summary>
     /// <param name="operation">The expression.</param>
     /// <returns>Whether it is free of side effects.</returns>
     private static bool IsSideEffectFree(IOperation operation)

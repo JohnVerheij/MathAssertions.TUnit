@@ -63,11 +63,35 @@ internal sealed class MathDiagnosticsTests
             await Assert.That(symbols.AssertionsAssembly).IsNull();
             await Assert.That(symbols.ToleranceBasedEquals).IsNull();
             await Assert.That(symbols.ScalarAssertions).IsNull();
+            await Assert.That(symbols.Adapter).IsNull();
+            await Assert.That(symbols.SystemMath).IsNull();
+            await Assert.That(symbols.SystemMathF).IsNull();
+            await Assert.That(symbols.MultipleScope).IsNull();
             await Assert.That(symbols.Vector2).IsNull();
             await Assert.That(symbols.Vector3).IsNull();
             await Assert.That(symbols.Vector4).IsNull();
             await Assert.That(symbols.Quaternion).IsNull();
             await Assert.That(symbols.NumericsComponents(null)).IsNull();
+        }
+    }
+
+    /// <summary>The type of an <c>Assert.Multiple</c> scope is the type TUnit's <c>Assert.Multiple</c> returns, and
+    /// <see langword="null"/> for an <c>Assert</c> without <c>Multiple</c>.</summary>
+    [Test]
+    public async Task MathSymbols_MultipleScope_IsTheReturnTypeOfMultiple(CancellationToken cancellationToken)
+    {
+        using var workspace = new AdhocWorkspace();
+        var tunit = (await AnalyzerHarness.CreateDocument(workspace, "public static class C { }").Project.GetCompilationAsync(cancellationToken))!;
+        var own = CSharpCompilation.Create(
+            "OwnAssert",
+            [CSharpSyntaxTree.ParseText("namespace TUnit.Assertions { public static class Assert { } }", cancellationToken: cancellationToken)],
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(MathSymbols.Create(tunit).MultipleScope?.ToDisplayString()).IsEqualTo("System.IDisposable");
+            await Assert.That(MathSymbols.Create(own).Assert).IsNotNull();
+            await Assert.That(MathSymbols.Create(own).MultipleScope).IsNull();
         }
     }
 

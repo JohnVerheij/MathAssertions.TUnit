@@ -15,6 +15,70 @@ namespace MathAssertions.TUnit.Tests.Analyzers;
 [Timeout(60_000)]
 internal sealed class ComponentsAssertedOneByOneCodeFixTests
 {
+    /// <summary>A namespace that declares its own <c>IsApproximatelyEqualTo</c> for a <c>Vector3</c> and for a tuple of
+    /// three <see langword="double"/> values, with a group of each and a group of a <c>Vector2</c>.</summary>
+    private const string OwnIsApproximatelyEqualTo = AnalyzerHarness.Usings + """
+        namespace Own
+        {
+            public static class OwnAssertions
+            {
+                public static Task IsApproximatelyEqualTo(this IAssertionSource<Vector3> source, Vector3 expected, double tolerance)
+                    => Task.CompletedTask;
+
+                public static Task IsApproximatelyEqualTo(this IAssertionSource<(double, double, double)> source, (double, double, double) expected, double tolerance)
+                    => Task.CompletedTask;
+            }
+
+            public sealed record Position(double X, double Y, double Z);
+
+            public class Fix
+            {
+                public async Task Test(Vector3 v, Position p, Vector2 w)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(p.X).IsEqualTo(1.0).Within(1e-9);
+                    await Assert.That(p.Y).IsEqualTo(2.0).Within(1e-9);
+                    await Assert.That(p.Z).IsEqualTo(3.0).Within(1e-9);
+                    await Assert.That(w.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(w.Y).IsEqualTo(2f).Within(1e-3f);
+                }
+            }
+        }
+        """;
+
+    /// <summary><see cref="OwnIsApproximatelyEqualTo"/> with the group of the <c>Vector2</c> fixed.</summary>
+    private const string OwnIsApproximatelyEqualToFixed = AnalyzerHarness.Usings + """
+        namespace Own
+        {
+            public static class OwnAssertions
+            {
+                public static Task IsApproximatelyEqualTo(this IAssertionSource<Vector3> source, Vector3 expected, double tolerance)
+                    => Task.CompletedTask;
+
+                public static Task IsApproximatelyEqualTo(this IAssertionSource<(double, double, double)> source, (double, double, double) expected, double tolerance)
+                    => Task.CompletedTask;
+            }
+
+            public sealed record Position(double X, double Y, double Z);
+
+            public class Fix
+            {
+                public async Task Test(Vector3 v, Position p, Vector2 w)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(p.X).IsEqualTo(1.0).Within(1e-9);
+                    await Assert.That(p.Y).IsEqualTo(2.0).Within(1e-9);
+                    await Assert.That(p.Z).IsEqualTo(3.0).Within(1e-9);
+                    await Assert.That(w).IsApproximatelyEqualTo(new Vector2(1f, 2f), 1e-3f);
+                }
+            }
+        }
+        """;
+
     /// <summary>A <c>Vector3</c> group becomes one assertion on the vector: the expected values in component order, the
     /// tolerance as written, the comment before the first statement and the one after the last kept, the statements
     /// around the group unchanged, and the type named as the file can see it.</summary>
@@ -49,21 +113,22 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                 """,
             cancellationToken);
 
-    /// <summary>Statements in the order <c>X</c>, <c>Y</c>, <c>Z</c> keep any expected value, side effects included: the fix
-    /// evaluates them in the same order.</summary>
+    /// <summary>Statements in the order <c>X</c>, <c>Y</c>, <c>Z</c> under a constant tolerance keep an expected value with
+    /// side effects in the last statement: the fix evaluates it last as well. The expected values before it are built-in
+    /// operators and <c>MathF</c> methods on values free of side effects.</summary>
     [Test]
-    public Task InOrder_ExpectedWithSideEffects_KeepTheirOrder(CancellationToken cancellationToken)
+    public Task InOrder_LastExpectedWithSideEffects_StaysLast(CancellationToken cancellationToken)
         => AnalyzerHarness.VerifyFixAsync(
             AnalyzerHarness.Usings + """
                 public class Fix
                 {
                     private static Task<float> Get(float value) => Task.FromResult(value);
 
-                    public async Task Test(Vector3 v, Queue<float> q, float before)
+                    public async Task Test(Vector3 v, Queue<float> q, float before, float angle)
                     {
-                        {|MATHA001:await Assert.That(v.X).IsEqualTo(q.Dequeue()).Within(1e-3f);|}
-                        await Assert.That(v.Y).IsEqualTo(await Get(2f)).Within(1e-3f);
-                        await Assert.That(v.Z).IsEqualTo(before + 1f).Within(1e-3f);
+                        {|MATHA001:await Assert.That(v.X).IsEqualTo(before + 1f).Within(1e-3f);|}
+                        await Assert.That(v.Y).IsEqualTo(MathF.Cos(angle)).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(await Get(q.Dequeue())).Within(1e-3f);
                     }
                 }
                 """,
@@ -72,9 +137,9 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                 {
                     private static Task<float> Get(float value) => Task.FromResult(value);
 
-                    public async Task Test(Vector3 v, Queue<float> q, float before)
+                    public async Task Test(Vector3 v, Queue<float> q, float before, float angle)
                     {
-                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(q.Dequeue(), await Get(2f), before + 1f), 1e-3f);
+                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(before + 1f, MathF.Cos(angle), await Get(q.Dequeue())), 1e-3f);
                     }
                 }
                 """,
@@ -338,6 +403,40 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                 """,
             cancellationToken);
 
+    /// <summary>A group whose single assertion would call an <c>IsApproximatelyEqualTo</c> that the project declares in an
+    /// enclosing namespace gets no fix, even for a diagnostic left from an earlier analysis: C# would pick that method
+    /// before this package's, and it could check something else or nothing. A group of another type in the same namespace
+    /// gets its fix.</summary>
+    [Test]
+    public async Task OwnIsApproximatelyEqualTo_GetsNoFix(CancellationToken cancellationToken)
+    {
+        using var workspace = new AdhocWorkspace();
+        var document = AnalyzerHarness.CreateDocument(workspace, OwnIsApproximatelyEqualTo);
+        var statements = Statements((await document.GetSyntaxRootAsync(cancellationToken))!);
+
+        var onVector3 = await AnalyzerHarness.CodeFixesAsync(document, Stale(statements[0]), cancellationToken);
+        var onTuple = await AnalyzerHarness.CodeFixesAsync(document, Stale(statements[3]), cancellationToken);
+        var onVector2 = await AnalyzerHarness.CodeFixesAsync(document, Stale(statements[6]), cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(onVector3).IsEmpty();
+            await Assert.That(onTuple).IsEmpty();
+            await Assert.That(onVector2.Select(static action => action.Title)).IsEquivalentTo(["Assert 'w' in one IsApproximatelyEqualTo"]);
+        }
+    }
+
+    /// <summary>Fix all checks each group too: given a diagnostic left from an earlier analysis on a group whose single
+    /// assertion would call the project's own <c>IsApproximatelyEqualTo</c>, it leaves that group as written and fixes the
+    /// others.</summary>
+    [Test]
+    public Task FixAll_LeavesAGroupWhoseAssertionCallsAnotherMethod(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAllAsync(
+            OwnIsApproximatelyEqualTo,
+            OwnIsApproximatelyEqualToFixed,
+            static root => [Statements(root)[0], Statements(root)[3]],
+            cancellationToken);
+
     /// <summary>A diagnostic the code no longer matches gets no fix: one on a member instead of a statement of a block, and
     /// one on a statement that does not start a group.</summary>
     [Test]
@@ -390,4 +489,10 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
     /// <returns>The diagnostic.</returns>
     private static Diagnostic Stale(SyntaxNode node)
         => Diagnostic.Create(MathDiagnostics.ComponentsAssertedOneByOne, node.GetLocation(), "v", "...");
+
+    /// <summary>Gets the statements of the method with a block body, the test method of a snippet.</summary>
+    /// <param name="root">The root of the snippet.</param>
+    /// <returns>The statements.</returns>
+    private static SyntaxList<StatementSyntax> Statements(SyntaxNode root)
+        => root.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(static method => method.Body is not null).Body!.Statements;
 }

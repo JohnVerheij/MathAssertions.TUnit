@@ -342,9 +342,9 @@ When the expected values are the components of one value, as here, pass that val
 What the rule matches:
 
 - each statement is `await Assert.That(R.C).IsEqualTo(e).Within(t);` (TUnit's absolute tolerance) or `await Assert.That(R.C).IsApproximatelyEqualTo(e, t);` (the scalar `float` and `double` forms of this package), also with named arguments, explicit type arguments on `Assert.That`, a qualified `Assert`, or `That` under `using static TUnit.Assertions.Assert;`;
-- `R` is the same expression in every statement, compared as written, and free of side effects: a local, a parameter, `this`, or a chain of fields and properties without arguments (`pose.Position`, `Pose.Origin.Position`, `nullable.Value`). A call or an indexer is not (`Make().X`, `points[0].X`);
-- `t` is the same expression in every statement, compared as written: a constant (`1e-3f`, `2 * Tolerance`) or free of side effects in the same way (`tolerance`, `Settings.Tolerance`), so one evaluation instead of several changes nothing. A conversion by a user-defined operator is a call, so a tolerance converted by one is neither;
-- the expected values `e` can be any expression when the statements are in the order `X`, `Y`, `Z`, `W`. In another order, each one is a constant or free of side effects in the same way, because the fix evaluates them in the order `X`, `Y`, `Z`, `W`;
+- `R` is the same expression in every statement, compared as written, and free of side effects: a local, a parameter, `this`, or a chain of fields and properties without arguments (`pose.Position`, `Pose.Origin.Position`, `nullable.Value`). A call or an indexer is not (`Make().X`, `points[0].X`). Property getters, the components' included, count as free of side effects, as the .NET design guidelines require;
+- `t` is the same expression in every statement, compared as written: a constant (`1e-3f`, `2 * Tolerance`) or free of side effects, that is an expression of the kind `R` is (`tolerance`, `Settings.Tolerance`), or a built-in operator or a method of `Math` or `MathF` on constants and such expressions (`2 * tolerance`, `MathF.Abs(tolerance)`), so one evaluation instead of several changes nothing. A user-defined operator or conversion is a call, and a conversion from `dynamic` can call one, so a tolerance that contains one is not free of side effects;
+- each expected value `e` is a constant or free of side effects in the same way (`target.X`, `start.X + 1f`, `MathF.Cos(angle)`), because the single assertion reads `R` before it evaluates the expected values and `t` after them. Only the last statement's may be any expression (`IsEqualTo(queue.Dequeue())`, `IsEqualTo(await GetAsync())`), when the statements are in the order `X`, `Y`, `Z`, `W` and `t` is a constant: the fix evaluates it last too, after every read of `R`, and it cannot change a constant;
 - each `C` is a different component, in any order, and together they are every component of the type of `R`:
 
 | Type of `R` | Components | The single assertion of the fix |
@@ -357,11 +357,11 @@ What the rule matches:
 
 The fix writes the expected values in the order `X`, `Y`, `Z`, `W` (the rule reports statements in another order only when every expected value is a constant or free of side effects), and the tolerance as written. It names the type as the file can see it (`Vector3` under `using System.Numerics;`, `System.Numerics.Vector3` without it), writes `Assert.That` and `R` on one line, and keeps a comment before the first statement and one after the last; a statement with a comment or a directive inside it is not reported, so the fix drops none. *Fix all* replaces every group of a document, project or solution at once.
 
-The fix checks the same tolerance per component, except in three edge cases where the single assertion is stricter than the statements written with `Within`. Both compare each component with an absolute tolerance, `|actual - expected| <= tolerance`, where NaN matches NaN and an infinity matches the same infinity. The edge cases:
+The fix checks the same tolerance per component, except in the edge cases below, where the single assertion is stricter than the statements written with `Within`. Both compare each component with an absolute tolerance, `|actual - expected| <= tolerance`, where NaN matches NaN and an infinity matches the same infinity. The edge cases:
 
 - for `float` components, `Within` subtracts in `float`, and the rounding can bring a difference just over the tolerance down onto it; this package subtracts in `double`, where the difference is not rounded to `float`, so such a difference now fails;
 - a negative or NaN tolerance throws `ArgumentOutOfRangeException` where `Within` compared against it;
-- an infinite tolerance no longer matches a finite value with an infinite one, for `float` and `double` components.
+- an infinite tolerance no longer matches an infinity with a finite value or with the opposite infinity, for `float` and `double` components: with `Within`, the difference of either pair is infinite and so within an infinite tolerance.
 
 Statements written with the scalar `IsApproximatelyEqualTo` already compare as the single assertion does.
 
@@ -370,10 +370,11 @@ Left alone:
 - a partial group, such as only `X` and `Y` of a `Vector3`: no single assertion says "only X and Y";
 - statements on different receivers or with different tolerances, and a group with another statement between its statements (a declaration, a call, an `await` of anything else, a nested block);
 - a comment or a preprocessor directive between two of the statements or inside one of them (`IsEqualTo(1f /* nominal */)`), and a label passed explicitly (`Assert.That(v.X, "x axis")`, or the expression text of `IsEqualTo` or `IsApproximatelyEqualTo`), which the fix would drop;
-- statements out of the order `X`, `Y`, `Z`, `W` when an expected value has side effects (`IsEqualTo(queue.Dequeue())`, `IsEqualTo(await GetAsync())`), which the fix would evaluate in another order;
+- an expected value with side effects (`IsEqualTo(queue.Dequeue())`, `IsEqualTo(await GetAsync())`, `IsEqualTo(Compute(pose))`) before the last statement, where it could change a component that a later statement reads (`IsEqualTo((v.Y = 1f) - 1f)` sets `v.Y`) while the single assertion reads `R` first; and one in the last statement when the statements are out of the order `X`, `Y`, `Z`, `W`, as the fix would evaluate it before others, or when `t` is not a constant, which it could change;
 - a statement with a syntax error, such as a missing `;` while the code is typed;
 - a type with `float` components other than the `System.Numerics` ones, a type with only `X` and `Y` as `double` (there is no two-component tuple form), and one whose `W` is not a `double`;
-- a group in a scope of TUnit's `Assert.Multiple()`, the body of `using (Assert.Multiple())` or the statements after `using var scope = Assert.Multiple();`: each assertion there reports its own failure, the form [Pattern: assert each axis individually with `Assert.Multiple`](#pattern-assert-each-axis-individually-with-assertmultiple) offers for a separate check per axis.
+- a group whose single assertion would call another `IsApproximatelyEqualTo`, such as one the project declares for `Vector3` in an enclosing namespace, which C# picks before this package's: the fix would check something else, or nothing;
+- a group that may be in a scope of TUnit's `Assert.Multiple()`, where each assertion reports its own failure, the form [Pattern: assert each axis individually with `Assert.Multiple`](#pattern-assert-each-axis-individually-with-assertmultiple) offers for a separate check per axis: the body of a `using` statement, or the statements after a `using` declaration in the same block or an enclosing one, whose resource calls `Assert.Multiple()` or has the type it returns, `IDisposable`. So `using (Assert.Multiple())`, `using var scope = Assert.Multiple();`, a scope held in a variable (`using (scope)`) and one a helper returns as `IDisposable` all count. The analyzer cannot tell such a scope from another resource typed `IDisposable` (`logger.BeginScope(...)`), so a group under any of them is left alone too. A scope disposed by calling `Dispose()`, in a `finally` block for instance, does not count.
 
 Not in this rule: `IsRotationallyEquivalentTo` instead of a component-wise quaternion comparison. Whether `q` and `-q` should match is the test's intent, which the analyzer cannot see (see [Pattern: comparing quaternions](#pattern-comparing-quaternions)).
 
@@ -492,7 +493,7 @@ using (Assert.Multiple())
 }
 ```
 
-Each axis reports as its own assertion. A single `IsApproximatelyEqualTo` call already names every component that exceeded the tolerance, with its delta (v0.2.0+, see [Failure diagnostics](#failure-diagnostics)); use the per-axis form when each axis should be a separate, individually named check. [`MATHA001`](#matha001) leaves per-axis assertions in an `Assert.Multiple()` scope alone.
+Each axis reports as its own assertion. A single `IsApproximatelyEqualTo` call already names every component that exceeded the tolerance, with its delta (v0.2.0+, see [Failure diagnostics](#failure-diagnostics)); use the per-axis form when each axis should be a separate, individually named check. [`MATHA001`](#matha001) leaves per-axis assertions in an `Assert.Multiple()` scope alone when a `using` statement or declaration disposes the scope, written there, held in a variable or returned by a helper.
 
 ### Pattern: comparing quaternions
 
