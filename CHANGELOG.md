@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-14: the first analyzer, MATHA001, with a code fix
+## [0.8.0] - 2026-12-15: the first analyzer, MATHA001, with a code fix
 
 ### Added
 
