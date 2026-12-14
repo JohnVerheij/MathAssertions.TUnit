@@ -185,6 +185,26 @@ A failed assertion is reported by TUnit as `Expected {expectation}` followed by 
 
 [Full failure-diagnostics examples, design notes, stability intent, and roadmap on GitHub.](https://github.com/JohnVerheij/MathAssertions.TUnit#failure-diagnostics)
 
+## Analyzers
+
+This package ships an analyzer for test code with one rule and its code fix (since v0.8.0). The rule is information by default: the IDE shows it as a suggestion with the fix, and it does not fail a build that treats warnings as errors. A blanket `dotnet_analyzer_diagnostic.severity = warning` in `.editorconfig` raises it to a warning too; `dotnet_diagnostic.MATHA001.severity = suggestion` keeps it informational. Raise it in `.editorconfig` to enforce it.
+
+| Rule | Severity | Reports | Code fix |
+|---|---|---|---|
+| `MATHA001` | Info | Consecutive tolerance assertions on `v.X`, `v.Y`, ... (`IsEqualTo(e).Within(t)` or `IsApproximatelyEqualTo(e, t)`) that together assert every component of one `Vector2`, `Vector3`, `Vector4`, `Quaternion`, or value with `double` `X`, `Y`, `Z` (and `W`) | One `IsApproximatelyEqualTo` on the value, or on the tuple of its `double` components |
+
+```csharp
+// Reported:
+await Assert.That(actual.X).IsEqualTo(target.X).Within(tolerance);
+await Assert.That(actual.Y).IsEqualTo(target.Y).Within(tolerance);
+await Assert.That(actual.Z).IsEqualTo(target.Z).Within(tolerance);
+
+// The fix:
+await Assert.That(actual).IsApproximatelyEqualTo(new Vector3(target.X, target.Y, target.Z), tolerance);
+```
+
+The fix checks the same: each component within the same absolute tolerance, and the failure lists the delta of every component instead of stopping at the first. [What the rule matches, what it leaves alone, and how to configure it.](https://mathassertions.dev/#analyzers)
+
 ## Family
 
 Part of an assertion family for TUnit:

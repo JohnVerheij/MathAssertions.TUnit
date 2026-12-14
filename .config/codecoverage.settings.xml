@@ -15,6 +15,8 @@
     <ModulePaths>
       <Include>
         <ModulePath>.*MathAssertions\.dll$</ModulePath>
+        <ModulePath>.*MathAssertions\.Analyzers\.dll$</ModulePath>
+        <ModulePath>.*MathAssertions\.CodeFixes\.dll$</ModulePath>
         <ModulePath>.*MathAssertions\.TUnit\.dll$</ModulePath>
       </Include>
     </ModulePaths>

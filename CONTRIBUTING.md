@@ -35,7 +35,8 @@ For larger ideas (new entry points, breaking changes, cross-cutting refactors), 
 
 ## Tests
 
-- Tests live in `tests/MathAssertions.TUnit.Tests/` (main behavior), `tests/MathAssertions.Tests/` (framework-agnostic core, no TUnit reference), and `tests/MathAssertions.TUnit.SnapshotTests/` (public API surface pin via `MatchesSnapshot()`).
+- Tests live in `tests/MathAssertions.TUnit.Tests/` (main behavior and the analyzer), `tests/MathAssertions.Tests/` (framework-agnostic core, no TUnit reference), and `tests/MathAssertions.TUnit.SnapshotTests/` (public API surface pin via `MatchesSnapshot()`).
+- The analyzer (`src/MathAssertions.Analyzers/`) and its code fix (`src/MathAssertions.CodeFixes/`), shipped inside the MathAssertions.TUnit package, are tested in `tests/MathAssertions.TUnit.Tests/Analyzers/`, where a snippet can use the package's assertions: each rule compiles snippets that mark the diagnostics they must produce (`{|MATHA001:...|}`) and code the rule must leave alone, and each fix is checked against the exact code it must produce. A new rule also gets a README section under "Analyzers", which its help link points to, and a line in `AnalyzerReleases.Unshipped.md`.
 - Each public method on the assertion classes should have at least one test covering its happy path and at least one covering an invalid-input path.
 - Tests use TUnit's `[Test]` and the project's own assertion style (we eat our own dog food where possible).
 - Add `[Category("Smoke")]` to tests that should run in the pre-commit / fast feedback loop.
@@ -59,7 +60,7 @@ Versioning follows [Semantic Versioning](https://semver.org/):
 - `0.x.y` while the API is evolving; minor bumps may include breaking changes.
 - `1.0.0` and beyond: breaking changes only on major-version bumps.
 
-Releases are published to NuGet via a tagged commit on `main`. The `<Version>` in `MathAssertions.TUnit.csproj` is the source of truth for the package version. Both packages (`MathAssertions` and `MathAssertions.TUnit`) ship in lockstep on every tag.
+Releases are published to NuGet via a tagged commit on `main`. The `<Version>` in `MathAssertions.TUnit.csproj` is the source of truth for the package version. Both packages (`MathAssertions` and `MathAssertions.TUnit`) ship in lockstep on every tag; `MathAssertions.csproj`, the analyzer's `MathAssertions.Analyzers.csproj` and the code fix's `MathAssertions.CodeFixes.csproj` carry the same version.
 
 ## Code of conduct
 

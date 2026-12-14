@@ -1,0 +1,328 @@
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using MathAssertions.Analyzers;
+using MathAssertions.CodeFixes;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace MathAssertions.TUnit.Tests.Analyzers;
+
+/// <summary>Tests for <see cref="ComponentsAssertedOneByOneCodeFixProvider"/>: the exact code after the fix of
+/// <c>MATHA001</c>.</summary>
+[Category("Smoke")]
+[Timeout(60_000)]
+internal sealed class ComponentsAssertedOneByOneCodeFixTests
+{
+    /// <summary>A <c>Vector3</c> group becomes one assertion on the vector: the expected values in component order, the
+    /// tolerance as written, the comment before the first statement and the one after the last kept, the statements
+    /// around the group unchanged, and the type named as the file can see it.</summary>
+    [Test]
+    public Task Vector3_BecomesOneAssertion(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector3 v)
+                    {
+                        var before = 1;
+                        // The position after the move.
+                        {|MATHA001:await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);|}
+                        await Assert.That(v.X).IsApproximatelyEqualTo(1f, 1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(before + 1f).Within(1e-3f); // the last one
+                        var after = before;
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector3 v)
+                    {
+                        var before = 1;
+                        // The position after the move.
+                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(1f, before + 1f, 3f), 1e-3f); // the last one
+                        var after = before;
+                    }
+                }
+                """,
+            cancellationToken);
+
+    /// <summary>A <c>Quaternion</c> group becomes one assertion with the components in the order X, Y, Z, W.</summary>
+    [Test]
+    public Task Quaternion_BecomesOneAssertion(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Quaternion q)
+                    {
+                        {|MATHA001:await Assert.That(q.W).IsEqualTo(1f).Within(1e-6f);|}
+                        await Assert.That(q.X).IsEqualTo(0f).Within(1e-6f);
+                        await Assert.That(q.Y).IsEqualTo(0f).Within(1e-6f);
+                        await Assert.That(q.Z).IsEqualTo(0f).Within(1e-6f);
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Quaternion q)
+                    {
+                        await Assert.That(q).IsApproximatelyEqualTo(new Quaternion(0f, 0f, 0f, 1f), 1e-6f);
+                    }
+                }
+                """,
+            cancellationToken);
+
+    /// <summary>A type with <see langword="double"/> components becomes one assertion on the tuple of its components,
+    /// with three and with four components.</summary>
+    [Test]
+    public Task DoubleComponents_BecomeOneTupleAssertion(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public sealed class Position
+                {
+                    public double X { get; set; }
+                    public double Y { get; set; }
+                    public double Z { get; set; }
+                }
+
+                public sealed record Orientation(double X, double Y, double Z, double W);
+
+                public sealed record Pose(Position Position, Orientation Orientation);
+
+                public class Fix
+                {
+                    public async Task Test(Pose pose)
+                    {
+                        {|MATHA001:await Assert.That(pose.Position.X).IsEqualTo(1.0).Within(1e-9);|}
+                        await Assert.That(pose.Position.Y).IsEqualTo(2.0).Within(1e-9);
+                        await Assert.That(pose.Position.Z).IsApproximatelyEqualTo(3.0, 1e-9);
+                        {|MATHA001:await Assert.That(pose.Orientation.W).IsApproximatelyEqualTo(1, 1e-9);|}
+                        await Assert.That(pose.Orientation.Z).IsApproximatelyEqualTo(0, 1e-9);
+                        await Assert.That(pose.Orientation.Y).IsApproximatelyEqualTo(0, 1e-9);
+                        await Assert.That(pose.Orientation.X).IsApproximatelyEqualTo(0, 1e-9);
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public sealed class Position
+                {
+                    public double X { get; set; }
+                    public double Y { get; set; }
+                    public double Z { get; set; }
+                }
+
+                public sealed record Orientation(double X, double Y, double Z, double W);
+
+                public sealed record Pose(Position Position, Orientation Orientation);
+
+                public class Fix
+                {
+                    public async Task Test(Pose pose)
+                    {
+                        await Assert.That((pose.Position.X, pose.Position.Y, pose.Position.Z)).IsApproximatelyEqualTo((1.0, 2.0, 3.0), 1e-9);
+                        await Assert.That((pose.Orientation.X, pose.Orientation.Y, pose.Orientation.Z, pose.Orientation.W)).IsApproximatelyEqualTo((0, 0, 0, 1), 1e-9);
+                    }
+                }
+                """,
+            cancellationToken);
+
+    /// <summary><c>Vector2</c> and <c>Vector4</c> groups become one assertion each; named arguments in any order give the
+    /// expected value and the tolerance their places.</summary>
+    [Test]
+    public Task Vector2AndVector4_BecomeOneAssertionEach(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector2 a, Vector4 b)
+                    {
+                        {|MATHA001:await Assert.That(a.Y).IsApproximatelyEqualTo(tolerance: 1e-3f, expected: 2f);|}
+                        await Assert.That(a.X).IsApproximatelyEqualTo(expected: 1f, tolerance: 1e-3f);
+                        {|MATHA001:await Assert.That(b.X).IsEqualTo(1f).Within(1e-3f);|}
+                        await Assert.That(b.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(b.Z).IsEqualTo(3f).Within(1e-3f);
+                        await Assert.That(b.W).IsEqualTo(4f).Within(1e-3f);
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector2 a, Vector4 b)
+                    {
+                        await Assert.That(a).IsApproximatelyEqualTo(new Vector2(1f, 2f), 1e-3f);
+                        await Assert.That(b).IsApproximatelyEqualTo(new Vector4(1f, 2f, 3f, 4f), 1e-3f);
+                    }
+                }
+                """,
+            cancellationToken);
+
+    /// <summary>Without <c>using System.Numerics;</c>, the type keeps its namespace; the call keeps the spelling of the
+    /// first statement's <c>Assert.That</c>, without its type arguments.</summary>
+    [Test]
+    public Task WithoutTheNamespaceImported_TheTypeIsQualified(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            """
+            using System.Threading.Tasks;
+            using TUnit.Assertions.Extensions;
+
+            public class Fix
+            {
+                public async Task Test(System.Numerics.Vector3 v)
+                {
+                    {|MATHA001:await TUnit.Assertions.Assert.That<float>(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await TUnit.Assertions.Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await TUnit.Assertions.Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """,
+            """
+            using System.Threading.Tasks;
+            using TUnit.Assertions.Extensions;
+
+            public class Fix
+            {
+                public async Task Test(System.Numerics.Vector3 v)
+                {
+                    await TUnit.Assertions.Assert.That(v).IsApproximatelyEqualTo(new System.Numerics.Vector3(1f, 2f, 3f), 1e-3f);
+                }
+            }
+            """,
+            cancellationToken);
+
+    /// <summary>Under <c>using static TUnit.Assertions.Assert;</c>, the single assertion calls <c>That</c> too.</summary>
+    [Test]
+    public Task UsingStaticAssert_KeepsThat(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            """
+            using System.Numerics;
+            using System.Threading.Tasks;
+            using TUnit.Assertions.Extensions;
+            using static TUnit.Assertions.Assert;
+
+            public class Fix
+            {
+                public async Task Test(Vector3 v)
+                {
+                    {|MATHA001:await That<float>(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """,
+            """
+            using System.Numerics;
+            using System.Threading.Tasks;
+            using TUnit.Assertions.Extensions;
+            using static TUnit.Assertions.Assert;
+
+            public class Fix
+            {
+                public async Task Test(Vector3 v)
+                {
+                    await That(v).IsApproximatelyEqualTo(new Vector3(1f, 2f, 3f), 1e-3f);
+                }
+            }
+            """,
+            cancellationToken);
+
+    /// <summary>Fix all replaces every group of the document in one change, two groups of one block included.</summary>
+    [Test]
+    public Task FixAll_ReplacesEveryGroup(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAllAsync(
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector3 a, Vector3 b, Quaternion q)
+                    {
+                        await Assert.That(a.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(a.Y).IsEqualTo(2f).Within(1e-3f);
+                        await Assert.That(a.Z).IsEqualTo(3f).Within(1e-3f);
+                        await Assert.That(b.X).IsEqualTo(4f).Within(1e-3f);
+                        await Assert.That(b.Y).IsEqualTo(5f).Within(1e-3f);
+                        await Assert.That(b.Z).IsEqualTo(6f).Within(1e-3f);
+                    }
+
+                    public async Task Other(Quaternion q)
+                    {
+                        await Assert.That(q.X).IsEqualTo(0f).Within(1e-6f);
+                        await Assert.That(q.Y).IsEqualTo(0f).Within(1e-6f);
+                        await Assert.That(q.Z).IsEqualTo(0f).Within(1e-6f);
+                        await Assert.That(q.W).IsEqualTo(1f).Within(1e-6f);
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector3 a, Vector3 b, Quaternion q)
+                    {
+                        await Assert.That(a).IsApproximatelyEqualTo(new Vector3(1f, 2f, 3f), 1e-3f);
+                        await Assert.That(b).IsApproximatelyEqualTo(new Vector3(4f, 5f, 6f), 1e-3f);
+                    }
+
+                    public async Task Other(Quaternion q)
+                    {
+                        await Assert.That(q).IsApproximatelyEqualTo(new Quaternion(0f, 0f, 0f, 1f), 1e-6f);
+                    }
+                }
+                """,
+            cancellationToken);
+
+    /// <summary>A diagnostic the code no longer matches gets no fix: one on a member instead of a statement of a block, and
+    /// one on a statement that does not start a group.</summary>
+    [Test]
+    public async Task StaleDiagnostic_GetsNoFix(CancellationToken cancellationToken)
+    {
+        using var workspace = new AdhocWorkspace();
+        var document = AnalyzerHarness.CreateDocument(workspace, AnalyzerHarness.Usings + """
+            public class Fix
+            {
+                public async Task Test(Vector3 v)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """);
+        var root = (await document.GetSyntaxRootAsync(cancellationToken))!;
+        var method = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Single();
+        var second = method.Body!.Statements[1];
+
+        var onMember = await AnalyzerHarness.CodeFixesAsync(document, Stale(method), cancellationToken);
+        var onSecond = await AnalyzerHarness.CodeFixesAsync(document, Stale(second), cancellationToken);
+        var onFirst = await AnalyzerHarness.CodeFixesAsync(document, Stale(method.Body.Statements[0]), cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(onMember).IsEmpty();
+            await Assert.That(onSecond).IsEmpty();
+            await Assert.That(onFirst.Select(static action => action.Title)).IsEquivalentTo(["Assert 'v' in one IsApproximatelyEqualTo"]);
+        }
+    }
+
+    /// <summary>The provider fixes <c>MATHA001</c>, and fixes all of a scope in one batch.</summary>
+    [Test]
+    public async Task Provider_FixesTheRuleInBatches(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var provider = new ComponentsAssertedOneByOneCodeFixProvider();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(provider.FixableDiagnosticIds).IsEquivalentTo(["MATHA001"]);
+            await Assert.That(provider.GetFixAllProvider()).IsSameReferenceAs(WellKnownFixAllProviders.BatchFixer);
+        }
+    }
+
+    /// <summary>Creates a diagnostic of the rule at a node, as one left from an earlier version of the code.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The diagnostic.</returns>
+    private static Diagnostic Stale(SyntaxNode node)
+        => Diagnostic.Create(MathDiagnostics.ComponentsAssertedOneByOne, node.GetLocation(), "v", "...");
+}

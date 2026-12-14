@@ -11,11 +11,11 @@
     <IsPackable>true</IsPackable>
     <PackageId>MathAssertions.TUnit</PackageId>
     <ProductName>MathAssertions.TUnit</ProductName>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Authors>John Verheij</Authors>
     <Copyright>Copyright (c) 2026 John Verheij</Copyright>
-    <Description>TUnit-native math assertions for .NET tests. Fluent .Method(...) entry points (generated via TUnit's [GenerateAssertion]) covering tolerance comparisons (scalar, vector, quaternion, matrix, plane, complex, double[]/float[]), sequences, statistics, Vector3 linear algebra, long-integer number theory, and the Geometry3D primitive surface (containment, distance, intersection, pointcloud aggregates). Extensible: consumers add tolerance assertions for their own domain types via [GenerateAssertion] extensions calling MathTolerance helpers. AOT-compatible, trimmable, no reflection.</Description>
-    <PackageTags>tunit;assertions;testing;math;numerics;geometry;statistics;tolerance;dotnet;aot</PackageTags>
+    <Description>TUnit-native math assertions for .NET tests. Fluent .Method(...) entry points (generated via TUnit's [GenerateAssertion]) covering tolerance comparisons (scalar, vector, quaternion, matrix, plane, complex, double[]/float[]), sequences, statistics, Vector3 linear algebra, long-integer number theory, and the Geometry3D primitive surface (containment, distance, intersection, pointcloud aggregates). Extensible: consumers add tolerance assertions for their own domain types via [GenerateAssertion] extensions calling MathTolerance helpers. Ships an analyzer with a code fix (MATHA001) that turns the assertions of a value's components one by one into one assertion on the value. AOT-compatible, trimmable, no reflection.</Description>
+    <PackageTags>tunit;assertions;testing;math;numerics;geometry;statistics;tolerance;analyzers;dotnet;aot</PackageTags>
     <PackageProjectUrl>https://mathassertions.dev</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -42,7 +42,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.6.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.7.0</PackageValidationBaselineVersion>
     <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
     <EnableStrictModeForBaselineValidation>true</EnableStrictModeForBaselineValidation>
     <ApiCompatGenerateSuppressionFile>true</ApiCompatGenerateSuppressionFile>
@@ -88,5 +88,25 @@
          out to the full reference on GitHub. -->
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The analyzer and its code fix ship in this package under analyzers/dotnet/cs, where the compiler of every
+         consuming project loads the analyzer and the IDE the code fix. The rule guards the TUnit assertion API, so it ships
+         here and not in the core package. The family's package analyzer rejects a project reference to a Roslyn component
+         (dpfa Proj1300), so pack takes the built files by path; the target below builds them first. -->
+    <None Include="../MathAssertions.Analyzers/bin/$(Configuration)/netstandard2.0/MathAssertions.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="../MathAssertions.CodeFixes/bin/$(Configuration)/netstandard2.0/MathAssertions.CodeFixes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
+  <!-- A pack that builds (dotnet pack without no-build, a solution-level pack too) restores and builds the analyzer and the
+       code fix before it collects the package files, so the DLLs it packs are current and present on a clean tree. The
+       restore comes first, in an evaluation of its own (the session property is what restore itself sets): a pack of this
+       project alone restores only this project, as the Roslyn components are not project references. Building the code
+       fix builds the analyzer, its project reference. A no-build pack, as in CI after the solution build, takes the built
+       files. The global properties of this project pass on, so a solution build reuses its own build of them. -->
+  <Target Name="BuildMathAnalyzers" BeforeTargets="GenerateNuspec" Condition="'$(NoBuild)' != 'true'">
+    <MSBuild Projects="../MathAssertions.CodeFixes/MathAssertions.CodeFixes.csproj" Targets="Restore" Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="../MathAssertions.CodeFixes/MathAssertions.CodeFixes.csproj" Targets="Build" />
+  </Target>
 
 </Project>

@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14: the first analyzer, MATHA001, with a code fix
+
+### Added
+
+- **Analyzer `MATHA001`** (info), shipped in the MathAssertions.TUnit package (not in the core package): two or more consecutive statements of one block that each assert one component of the same value within the same tolerance, `await Assert.That(R.C).IsEqualTo(e).Within(t);` or `await Assert.That(R.C).IsApproximatelyEqualTo(e, t);`, and together assert every component of its type: `X` and `Y` of a `Vector2`, `X`, `Y` and `Z` of a `Vector3`, `X`, `Y`, `Z` and `W` of a `Vector4` or a `Quaternion`, and those of a type whose `X`, `Y` and `Z` are `double` and whose `W`, if it has one, is a `double` too. The receiver `R` is the same in every statement and free of side effects (a local, a parameter, `this`, or a chain of fields and properties without arguments), and the tolerance `t` is the same constant or side-effect-free expression. Left alone: a partial group, a comment or a preprocessor directive between the statements, and a group in an `Assert.Multiple()` scope, where each assertion reports its own failure. The diagnostic links to its README section. A project that raises every analyzer diagnostic with `dotnet_analyzer_diagnostic.severity = warning` sees it as a warning; `dotnet_diagnostic.MATHA001.severity = suggestion` keeps it informational.
+- **Code fix for `MATHA001`:** replaces the statements with one assertion on the value, `await Assert.That(R).IsApproximatelyEqualTo(new Vector3(eX, eY, eZ), t);` for a `System.Numerics` type (named as the file can see it) or `await Assert.That((R.X, R.Y, R.Z)).IsApproximatelyEqualTo((eX, eY, eZ), t);` for `double` components, with the expected values in the order `X`, `Y`, `Z`, `W`; fix all is supported. Each component is compared with the same absolute tolerance as before, and the failure lists the delta of every component instead of stopping at the first. For `float` components the difference is formed in `double`, so a difference just over the tolerance that `Within`'s `float` subtraction rounded onto it now fails.
+
+### Changed
+
+- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.90.2 to 1.92.1.
+- **`System.Numerics.Tensors`** minimum version raised from 10.0.15 to 10.0.16 on `net10.0`.
+- **`System.Numerics.Tensors`** minimum version raised from 11.0.0 to 11.0.1 on `net11.0`.
+
 ## [0.7.0] - 2026-12-02: tolerance on component tuples, IsNormalized failures name the length
 
 ### Added
@@ -306,7 +319,8 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 - All helpers validate `tolerance` (rejects NaN and negative values via `ArgumentOutOfRangeException`).
 - `Vector3.IsApproximatelyEqualTo(expected, tolerance)`: fluent component-wise assertion entry point, generated via TUnit's `[GenerateAssertion]`. Calls `MathTolerance.IsApproximatelyEqual(Vector3, Vector3, double)` internally.
 
-[unreleased]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.7.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JohnVerheij/MathAssertions.TUnit/compare/v0.5.0...v0.5.1
