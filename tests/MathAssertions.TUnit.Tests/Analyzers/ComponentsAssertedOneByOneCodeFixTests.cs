@@ -141,6 +141,33 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                 """,
             cancellationToken);
 
+    /// <summary>The fix writes an expected value and the tolerance with the <c>checked</c> or <c>unchecked</c> around them:
+    /// without it, an overflow that throws would wrap, or one that wraps would throw. Parentheses around the whole value
+    /// are dropped.</summary>
+    [Test]
+    public Task CheckedAndUnchecked_StayInTheFix(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector2 v, int a, short b)
+                    {
+                        {|MATHA001:await Assert.That(v.X).IsEqualTo(checked((float)(a + 1))).Within((checked((short)(b * 2))));|}
+                        await Assert.That(v.Y).IsEqualTo((unchecked((float)(a + 2)))).Within(checked((short)(b * 2)));
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector2 v, int a, short b)
+                    {
+                        await Assert.That(v).IsApproximatelyEqualTo(new Vector2(checked((float)(a + 1)), unchecked((float)(a + 2))), checked((short)(b * 2)));
+                    }
+                }
+                """,
+            cancellationToken);
+
     /// <summary>A static call that passes the source first becomes the extension form, which reads the value first as
     /// well.</summary>
     [Test]

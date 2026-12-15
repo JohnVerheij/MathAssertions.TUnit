@@ -132,14 +132,17 @@ internal sealed class MathSymbols
     public static bool Is(ISymbol? symbol, ISymbol? expected)
         => expected is not null && SymbolEqualityComparer.Default.Equals(symbol, expected);
 
-    /// <summary>Skips the conversions around an operation that run no code of their own. A conversion by a user-defined
-    /// operator calls that operator, and a conversion from <see langword="dynamic"/> can call one at run time, so neither
-    /// is skipped.</summary>
+    /// <summary>Skips the conversions around an operation that run no code of their own and cannot throw: the implicit
+    /// ones, such as the one of <c>Assert.That(...)</c> to the interface an assertion is declared on, also when the code
+    /// writes it as a cast. A cast that C# has no implicit conversion for can throw, a conversion by a user-defined operator
+    /// calls that operator, and a conversion from <see langword="dynamic"/> can call one at run time, so none of these is
+    /// skipped.</summary>
     /// <param name="operation">The operation.</param>
     /// <returns>The first operation that is not such a conversion.</returns>
-    public static IOperation SkipConversions(IOperation operation)
+    public static IOperation SkipImplicitConversions(IOperation operation)
     {
-        while (operation is IConversionOperation { OperatorMethod: null } conversion && !conversion.GetConversion().IsDynamic)
+        while (operation is IConversionOperation { OperatorMethod: null } conversion
+            && conversion.GetConversion() is { IsImplicit: true, IsDynamic: false })
         {
             operation = conversion.Operand;
         }
@@ -246,6 +249,14 @@ internal sealed class MathSymbols
             or SpecialType.System_Int32 or SpecialType.System_UInt32
             or SpecialType.System_Int64 or SpecialType.System_UInt64
             or SpecialType.System_IntPtr or SpecialType.System_UIntPtr
+            or SpecialType.System_Char;
+
+    /// <summary>Whether a <see langword="float"/> holds every value of an integral type: one of at most 16 bits.</summary>
+    /// <param name="type">The special type of the type.</param>
+    /// <returns>Whether it does.</returns>
+    public static bool IsExactAsFloat(SpecialType type)
+        => type is SpecialType.System_SByte or SpecialType.System_Byte
+            or SpecialType.System_Int16 or SpecialType.System_UInt16
             or SpecialType.System_Char;
 
     /// <summary>Gets the components of a <c>System.Numerics</c> type that has a single-assertion form.</summary>

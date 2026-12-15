@@ -173,7 +173,8 @@ internal sealed class ComponentGroup
     /// check per axis; see <see cref="InAssertMultiple"/>),
     /// asserts only some components (no single assertion says "only X and Y"), has an expected value that one assertion
     /// would evaluate with another outcome (see <see cref="DoesWhatTheStatementsDo"/>), or would call another
-    /// <c>IsApproximatelyEqualTo</c> than this package's.</returns>
+    /// <c>That</c> than TUnit's or another <c>IsApproximatelyEqualTo</c> than this package's (see
+    /// <see cref="CallsTUnitAndThePackage"/>).</returns>
     private static ComponentGroup? Close(List<ComponentAssertion> run, SemanticModel model, MathSymbols symbols, CancellationToken cancellationToken)
     {
         if (run.Count < 2 || InAssertMultiple(run[0].Operation, symbols))
@@ -193,7 +194,7 @@ internal sealed class ComponentGroup
         }
 
         var group = new ComponentGroup([.. run], asserted, numericsType);
-        return group.CallsThePackage(model, symbols) ? group : null;
+        return group.CallsTUnitAndThePackage(model, symbols) ? group : null;
     }
 
     /// <summary>
@@ -319,17 +320,26 @@ internal sealed class ComponentGroup
     private ComponentAssertion Assertion(string component)
         => Assertions.First(assertion => string.Equals(assertion.Component, component, StringComparison.Ordinal));
 
-    /// <summary>Whether the single assertion, bound where the group's first statement is, calls an
-    /// <c>IsApproximatelyEqualTo</c> of MathAssertions.TUnit. An applicable method of that name that the code declares in
-    /// an enclosing namespace comes first in C#'s lookup and would be called instead, checking something else or nothing;
-    /// and a project without MathAssertions.TUnit has none to call.</summary>
+    /// <summary>Whether the single assertion, bound where the group's first statement is, calls TUnit's <c>Assert.That</c>
+    /// and an <c>IsApproximatelyEqualTo</c> of MathAssertions.TUnit. An applicable <c>IsApproximatelyEqualTo</c> that the
+    /// code declares in an enclosing namespace comes first in C#'s lookup and would be called instead, checking something
+    /// else or nothing; so would a <c>That</c> for the value's type from another class under <c>using static</c>, which the
+    /// statements do not call for a component; and a project without MathAssertions.TUnit has no
+    /// <c>IsApproximatelyEqualTo</c> to call.</summary>
     /// <param name="model">The semantic model.</param>
     /// <param name="symbols">The symbols of the compilation.</param>
     /// <returns>Whether it does.</returns>
-    private bool CallsThePackage(SemanticModel model, MathSymbols symbols)
-        => model.GetSpeculativeSymbolInfo(
-                First.Statement.SpanStart,
-                SyntaxFactory.ParseExpression(Render(forMessage: false)),
-                SpeculativeBindingOption.BindAsExpression).Symbol is IMethodSymbol method
-            && MathSymbols.Is(method.ContainingAssembly, symbols.Adapter);
+    private bool CallsTUnitAndThePackage(SemanticModel model, MathSymbols symbols)
+    {
+        // The first member access is the called IsApproximatelyEqualTo, on the call of That.
+        var assertion = SyntaxFactory.ParseExpression(Render(forMessage: false));
+        var that = assertion.DescendantNodes().OfType<MemberAccessExpressionSyntax>().First().Expression;
+        return Method(assertion) is { } method
+            && MathSymbols.Is(method.ContainingAssembly, symbols.Adapter)
+            && Method(that) is { } called
+            && symbols.IsAssertThat(called);
+
+        IMethodSymbol? Method(ExpressionSyntax call)
+            => model.GetSpeculativeSymbolInfo(First.Statement.SpanStart, call, SpeculativeBindingOption.BindAsExpression).Symbol as IMethodSymbol;
+    }
 }

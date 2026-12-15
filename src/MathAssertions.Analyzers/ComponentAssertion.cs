@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -82,14 +83,14 @@ internal sealed class ComponentAssertion
     /// the fix may evaluate it in another order and before the checks of the statements before it.</summary>
     public IOperation ExpectedOperation { get; }
 
-    /// <summary>Gets the expression of the expected value of the component.</summary>
-    public SyntaxNode Expected => ExpectedOperation.Syntax;
+    /// <summary>Gets the expression of the expected value of the component (see <see cref="AsWritten"/>).</summary>
+    public ExpressionSyntax Expected => AsWritten(ExpectedOperation);
 
     /// <summary>Gets the tolerance, which has no side effects (see <see cref="ValueEvaluator"/>).</summary>
     public IOperation ToleranceOperation { get; }
 
-    /// <summary>Gets the expression of the tolerance.</summary>
-    public SyntaxNode Tolerance => ToleranceOperation.Syntax;
+    /// <summary>Gets the expression of the tolerance (see <see cref="AsWritten"/>).</summary>
+    public ExpressionSyntax Tolerance => AsWritten(ToleranceOperation);
 
     /// <summary>Gets a value indicating whether the statement evaluates the tolerance before the expected value: C#
     /// evaluates arguments in the order they are written, and named arguments can put the tolerance first
@@ -112,6 +113,7 @@ internal sealed class ComponentAssertion
             // Each statement evaluates the tolerance, the first one before any check, so it may throw, but the fix
             // evaluates it once.
             || new ValueEvaluator(model, symbols, statement.SpanStart, cancellationToken).Evaluate(tolerance) is Evaluation.HasSideEffects
+            || IsRoundedToFloat(tolerance)
             // The fix would drop a comment or a directive inside the statement.
             || !IsBlank(Inside(statement)))
         {
@@ -141,6 +143,57 @@ internal sealed class ComponentAssertion
     /// <returns>Whether it does.</returns>
     private static bool ReadsTheSourceFirst(IOperation source, IOperation expected, IOperation tolerance)
         => source.Syntax.SpanStart < expected.Syntax.SpanStart && source.Syntax.SpanStart < tolerance.Syntax.SpanStart;
+
+    /// <summary>Gets the expression of an argument's value as written, without the parentheses around it. Not the syntax of
+    /// the operation: <c>checked(a + 1)</c> has no operation of its own, only a mark on the operations in it, so that
+    /// syntax is <c>a + 1</c>, which overflows in another way.</summary>
+    /// <param name="value">The value of an argument written in the statement.</param>
+    /// <returns>The expression.</returns>
+    private static ExpressionSyntax AsWritten(IOperation value)
+    {
+        var expression = value.Syntax.FirstAncestorOrSelf<ArgumentSyntax>()!.Expression;
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression;
+    }
+
+    /// <summary>Whether a statement rounds its tolerance: it converts an integer to <see langword="float"/>, which may not
+    /// hold it. The single assertion on a <c>System.Numerics</c> value takes the tolerance as a <see langword="double"/>,
+    /// which holds more of its digits, so it would accept another difference (16777217 is 16777216 as a
+    /// <see langword="float"/>). An integer of at most 16 bits is never rounded, and of a constant the value tells. A cast
+    /// to <see langword="float"/> in the statement is part of the tolerance, which the fix writes as written.</summary>
+    /// <param name="tolerance">The tolerance, with the conversion to the type of the parameter.</param>
+    /// <returns>Whether it may be rounded.</returns>
+    private static bool IsRoundedToFloat(IOperation tolerance)
+    {
+        if (tolerance is not IConversionOperation { IsImplicit: true, Type.SpecialType: SpecialType.System_Single, Operand: var integer }
+            || MathSymbols.IsExactAsFloat(MathSymbols.SpecialTypeOf(integer.Type)))
+        {
+            return false;
+        }
+
+        return integer.ConstantValue is not { HasValue: true, Value: IConvertible constant }
+            || !IsExactAsFloat(constant.ToDecimal(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Whether a <see langword="float"/> holds an integer exactly: one of at most 24 bits, or one that is after
+    /// dividing it by a power of two.</summary>
+    /// <param name="integer">The integer.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool IsExactAsFloat(decimal integer)
+    {
+        const decimal Largest = 1 << 24;
+        var magnitude = Math.Abs(integer);
+        while (magnitude > Largest && magnitude % 2 is 0)
+        {
+            magnitude /= 2;
+        }
+
+        return magnitude <= Largest;
+    }
 
     /// <summary>Whether trivia is only white space and line ends.</summary>
     /// <param name="trivia">The trivia.</param>
@@ -237,7 +290,7 @@ internal sealed class ComponentAssertion
     /// <param name="symbols">The symbols of the compilation.</param>
     /// <returns>The <c>Assert.That</c> call, or <see langword="null"/> for another source.</returns>
     private static IInvocationOperation? AssertThat(IOperation source, MathSymbols symbols)
-        => MathSymbols.SkipConversions(source) is IInvocationOperation that
+        => MathSymbols.SkipImplicitConversions(source) is IInvocationOperation that
             && symbols.IsAssertThat(that.TargetMethod)
             && MathSymbols.PassesAtMost(that, 1)
             ? that

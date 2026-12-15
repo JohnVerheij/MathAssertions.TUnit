@@ -1566,9 +1566,9 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                 public async Task Test(Vector3 v, int divisor, float t, float? maybe)
                 {
                     var step = 0;
-                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1 / divisor);|}
-                    await Assert.That(v.Y).IsEqualTo(2f).Within(1 / divisor);
-                    await Assert.That(v.Z).IsEqualTo(3f).Within(1 / divisor);
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within((float)(1 / divisor));|}
+                    await Assert.That(v.Y).IsEqualTo(2f).Within((float)(1 / divisor));
+                    await Assert.That(v.Z).IsEqualTo(3f).Within((float)(1 / divisor));
                     step++;
                     {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, Math.Clamp(t, 0f, 1f));|}
                     await Assert.That(v.Y).IsApproximatelyEqualTo(2f, Math.Clamp(t, 0f, 1f));
@@ -1612,6 +1612,137 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                         {|MATHA001:await Assert.That(w.X).IsEqualTo(1f).Within(1e-3f);|}
                         await Assert.That(w.Y).IsEqualTo(2f).Within(1e-3f);
                     }
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A group whose single assertion would call another <c>That</c> is left alone: under <c>using static</c> of
+    /// TUnit's <c>Assert</c> and of a class with a <c>That</c> for a <c>Vector2</c>, the statements call TUnit's and the
+    /// single assertion would call the other one, which asserts another value. A group of another type is reported.</summary>
+    [Test]
+    public Task OwnThatOfTheValue_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync("""
+            using System.Numerics;
+            using System.Threading.Tasks;
+            using TUnit.Assertions.Core;
+            using TUnit.Assertions.Extensions;
+            using static Own.OwnAssert;
+            using static TUnit.Assertions.Assert;
+
+            namespace Own
+            {
+                public static class OwnAssert
+                {
+                    public static IAssertionSource<Vector2> That(Vector2 value) => TUnit.Assertions.Assert.That(Vector2.Zero);
+                }
+            }
+
+            public class UsesOwn
+            {
+                public async Task Test(Vector2 v, Vector3 w)
+                {
+                    await That(v.X).IsEqualTo(0f).Within(1e-3f);
+                    await That(v.Y).IsEqualTo(0f).Within(1e-3f);
+                    {|MATHA001:await That(w.X).IsEqualTo(0f).Within(1e-3f);|}
+                    await That(w.Y).IsEqualTo(0f).Within(1e-3f);
+                    await That(w.Z).IsEqualTo(0f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A statement that casts the source with a cast that can throw is left alone, in both forms: the fix would
+    /// drop the cast, and its exception with it. A cast to the interface the assertion is declared on cannot throw, so it
+    /// is reported.</summary>
+    [Test]
+    public Task CastOfTheSource_ThatCanThrow_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public interface IOwnSource : IAssertionSource<float>
+            {
+            }
+
+            public class Casts
+            {
+                public async Task Test(Vector2 v)
+                {
+                    await ((IOwnSource)(object)Assert.That(v.X)).IsApproximatelyEqualTo(1f, 1e-3f);
+                    await ((IOwnSource)(object)Assert.That(v.Y)).IsApproximatelyEqualTo(2f, 1e-3f);
+                    await ((IOwnSource)(object)Assert.That(v.X)).IsEqualTo(1f).Within(1e-3f);
+                    await ((IOwnSource)(object)Assert.That(v.Y)).IsEqualTo(2f).Within(1e-3f);
+                    {|MATHA001:await ((IAssertionSource<float>)Assert.That(v.X)).IsApproximatelyEqualTo(1f, 1e-3f);|}
+                    await ((IAssertionSource<float>)Assert.That(v.Y)).IsEqualTo(2f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>A tolerance that the statements round to <see langword="float"/> is left alone for <see langword="float"/>
+    /// components: the single assertion takes it as a <see langword="double"/>, which keeps more of its digits, so it would
+    /// accept another difference. That is an integer wider than 16 bits that is not a constant, and a constant
+    /// <see langword="float"/> cannot hold.</summary>
+    [Test]
+    public Task IntegerToleranceThatFloatRounds_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Rounded
+            {
+                private const long Big = 16777217L;
+
+                public async Task Test(Vector2 v, int i, uint u, long l, ulong ul, nint n, nuint nu)
+                {
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, 16777217);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, 16777217);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(Big);
+                    await Assert.That(v.Y).IsEqualTo(0f).Within(Big);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(i);
+                    await Assert.That(v.Y).IsEqualTo(0f).Within(i);
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, u);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, u);
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, l);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, l);
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, ul);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, ul);
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, n);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, n);
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, nu);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, nu);
+                    await Assert.That(v.X).IsApproximatelyEqualTo(1f, 2 * i);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, 2 * i);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>An integer tolerance that the conversion to <see langword="float"/> keeps is reported: a constant
+    /// <see langword="float"/> can hold, a value of at most 16 bits, one the statement casts to <see langword="float"/>
+    /// itself (the fix keeps the cast), and any integer for <see langword="double"/> components, whose statements take it as
+    /// a <see langword="double"/> too.</summary>
+    [Test]
+    public Task IntegerToleranceThatFloatKeeps_IsReported(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
+            public class Kept
+            {
+                private const ulong Power = 1UL << 40;
+
+                public async Task Test(Vector2 v, Position p, sbyte sb, byte b, short s, ushort us, char c, int i)
+                {
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, 1);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, 1);
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, 16777216);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, 16777216);
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(Power);|}
+                    await Assert.That(v.Y).IsEqualTo(0f).Within(Power);
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, sb);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, sb);
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, b);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, b);
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, s);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, s);
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, us);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, us);
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, c);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, c);
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, (float)i);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, (float)i);
+                    {|MATHA001:await Assert.That(p.X).IsApproximatelyEqualTo(1.0, i);|}
+                    await Assert.That(p.Y).IsApproximatelyEqualTo(0.0, i);
+                    await Assert.That(p.Z).IsApproximatelyEqualTo(0.0, i);
                 }
             }
             """, cancellationToken);
