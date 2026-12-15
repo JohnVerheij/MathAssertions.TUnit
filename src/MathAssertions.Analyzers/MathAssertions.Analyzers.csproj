@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The analyzer that reports the components of one value asserted one by one. It ships inside the MathAssertions.TUnit
+    package under analyzers/dotnet/cs, with its code fix (MathAssertions.CodeFixes), and is not a package of its own: the
+    rule guards the TUnit assertion API, so a project with only the core package gets none. netstandard2.0 is the target
+    every C# compiler loads an analyzer from. Microsoft.CodeAnalysis.CSharp is pinned below the central version on purpose:
+    a compiler loads an analyzer only when the analyzer references a Roslyn version at or below its own, and the oldest
+    SDK the family supports (.NET 10) ships Roslyn 5.0. The project references no Workspaces assembly (RS1038): the
+    compiler does not load one.
+  -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>MathAssertions.Analyzers</RootNamespace>
+    <AssemblyName>MathAssertions.Analyzers</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <!-- The version of the package that ships it, so that each release has an assembly identity of its own: a compiler
+         server or an IDE that has loaded one release's analyzers does not take another release's for them. -->
+    <Version>0.8.0</Version>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The DLL ships in the MathAssertions.TUnit package, so its symbols go inside it: the package's symbol package holds
+         only lib/ assemblies, and the NuGet package validation requires symbols and SourceLink for every assembly. -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Alphabetical per dpfa Proj0015 -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.12.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The analyzer reads code through Roslyn symbols and operations; the banned list keeps reflection out of it too. -->
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../BannedSymbols.txt" />
+    <!-- Analyzer release tracking (RS2008): the IDs of the diagnostics the analyzer reports. -->
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The code fix finds the same groups the analyzer reports, and the adapter tests drive both directly. -->
+    <InternalsVisibleTo Include="MathAssertions.CodeFixes" />
+    <InternalsVisibleTo Include="MathAssertions.TUnit.Tests" />
+  </ItemGroup>
+
+</Project>

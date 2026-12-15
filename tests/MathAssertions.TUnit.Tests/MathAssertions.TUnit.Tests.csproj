@@ -12,10 +12,18 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Alphabetical per dpfa Proj0015. The analyzer tests compile snippets against this project's assemblies with
+         Roslyn, run the analyzer on them, and apply the code fix in a workspace. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="TUnit" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The analyzer and its code fix ship in the MathAssertions.TUnit package, so their tests live here, where a snippet
+         can use the package's assertions. The analyzer also runs on this project (Analyzer); the tests drive both
+         directly (the referenced assemblies). -->
+    <ProjectReference Include="../../src/MathAssertions.Analyzers/MathAssertions.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+    <ProjectReference Include="../../src/MathAssertions.CodeFixes/MathAssertions.CodeFixes.csproj" />
     <ProjectReference Include="../../src/MathAssertions.TUnit/MathAssertions.TUnit.csproj" />
   </ItemGroup>
 

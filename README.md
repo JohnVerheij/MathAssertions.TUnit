@@ -20,7 +20,7 @@ TUnit-native math assertion library for .NET. Covers tolerance comparisons (scal
 
 ## Status
 
-The framework-agnostic core is feature-complete across seven topical clusters and the TUnit adapter exposes a near-full fluent surface over `Assert.That(value).Method(...)`; the documented exception is `ReadOnlyTensorSpan<T>`, which is exposed only at the static `MathTolerance` level (see the carve-out note below the table). v0.2.0 adds rich per-component / per-cell delta rendering to every compound `IsApproximatelyEqualTo` failure message and ships `HasAxisAngleApproximately` for axis-angle-form quaternion rotation checks. Every fluent entry point is generated via TUnit's `[GenerateAssertion]` source generator and integrates directly into the existing `Assert.That(...)` pipeline. v0.3.0 adds the `MathAssertions.Render` namespace with `PoseRenderer`, a pure renderer that turns a position / orientation pose into deterministic, snapshot-friendly text for pinning via `SnapshotAssertions.TUnit`. v0.4.0 adds `IsPoseApproximatelyEqualTo` (and the `Matrix4x4` overload `IsRigidTransformApproximatelyEqualTo`), comparing a pose's position and orientation in one call with separate tolerances and a combined failure diagnostic. v0.5.0 makes the vector parallel check scale-invariant and adds `HasAngleBetweenApproximately` for vectors and `IsRotation` for matrices. v0.7.0 adds tolerance on `(x, y, z)` and `(x, y, z, w)` tuples of `double`, and an `IsNormalized` or `HasMagnitudeApproximately` failure names the length.
+The framework-agnostic core is feature-complete across seven topical clusters and the TUnit adapter exposes a near-full fluent surface over `Assert.That(value).Method(...)`; the documented exception is `ReadOnlyTensorSpan<T>`, which is exposed only at the static `MathTolerance` level (see the carve-out note below the table). v0.2.0 adds rich per-component / per-cell delta rendering to every compound `IsApproximatelyEqualTo` failure message and ships `HasAxisAngleApproximately` for axis-angle-form quaternion rotation checks. Every fluent entry point is generated via TUnit's `[GenerateAssertion]` source generator and integrates directly into the existing `Assert.That(...)` pipeline. v0.3.0 adds the `MathAssertions.Render` namespace with `PoseRenderer`, a pure renderer that turns a position / orientation pose into deterministic, snapshot-friendly text for pinning via `SnapshotAssertions.TUnit`. v0.4.0 adds `IsPoseApproximatelyEqualTo` (and the `Matrix4x4` overload `IsRigidTransformApproximatelyEqualTo`), comparing a pose's position and orientation in one call with separate tolerances and a combined failure diagnostic. v0.5.0 makes the vector parallel check scale-invariant and adds `HasAngleBetweenApproximately` for vectors and `IsRotation` for matrices. v0.7.0 adds tolerance on `(x, y, z)` and `(x, y, z, w)` tuples of `double`, and an `IsNormalized` or `HasMagnitudeApproximately` failure names the length. v0.8.0 adds the first [analyzer](#analyzers), `MATHA001`, whose code fix turns the assertions of a value's components one by one into one assertion on the value.
 
 | Domain | Coverage |
 |---|---|
@@ -49,6 +49,7 @@ The framework-agnostic core is feature-complete across seven topical clusters an
 - [Tolerance precision](#tolerance-precision)
 - [Entry points](#entry-points)
 - [Failure diagnostics](#failure-diagnostics)
+- [Analyzers](#analyzers)
 - [Cookbook: common patterns](#cookbook-common-patterns)
 - [Design notes](#design-notes)
 - [NaN and infinity semantics](#nan-and-infinity-semantics)
@@ -90,7 +91,7 @@ This repo ships **two** NuGet packages:
 | Package | Purpose | Depends on |
 |---|---|---|
 | [`MathAssertions`](https://www.nuget.org/packages/MathAssertions/) | Framework-agnostic core: `MathTolerance`, `Sequences`, `Statistics`, `LinearAlgebra`, `NumberTheory`, and the `Geometry3D` namespace (~85 static methods plus eight primitive `record struct` types) | BCL + `System.Numerics.Tensors` |
-| [`MathAssertions.TUnit`](https://www.nuget.org/packages/MathAssertions.TUnit/) | TUnit-specific fluent entry points generated via `[GenerateAssertion]`: ~85 `Assert.That(value).Method(...)` extensions covering the whole core surface | `MathAssertions` + `TUnit.Assertions` + `TUnit.Core` |
+| [`MathAssertions.TUnit`](https://www.nuget.org/packages/MathAssertions.TUnit/) | TUnit-specific fluent entry points generated via `[GenerateAssertion]`: ~85 `Assert.That(value).Method(...)` extensions covering the whole core surface; the [analyzer](#analyzers) `MATHA001` with its code fix (v0.8.0+) | `MathAssertions` + `TUnit.Assertions` + `TUnit.Core` |
 
 You install `MathAssertions.TUnit`; `MathAssertions` comes transitively. Adapters for other test frameworks (NUnit, xUnit, MSTest) are not planned; the family targets TUnit.
 
@@ -305,6 +306,108 @@ The exact text format is not stable; see the [Stability intent](#stability-inten
 
 ---
 
+## Analyzers
+
+The MathAssertions.TUnit package ships an analyzer for test code with one rule and its code fix *(v0.8.0+)*. The core package `MathAssertions` has no analyzer: the rule is about the TUnit assertions. The rule is information by default: the IDE shows it as a suggestion with the fix, it does not appear in build output, and it does not fail a build that treats warnings as errors. `AnalysisMode=All` does not change that (it sets the severities of the .NET analyzers' own rules). A blanket `dotnet_analyzer_diagnostic.severity = warning` in `.editorconfig` does: it applies to every analyzer rule that is enabled by default, as `MATHA001` is, and has no more specific severity entry, so the rule becomes a warning and `TreatWarningsAsErrors` fails on it. An entry for the rule (`dotnet_diagnostic.MATHA001.severity`) or for its category (`dotnet_analyzer_diagnostic.category-MathAssertions.severity`) takes precedence over the blanket one, so this entry keeps the rule informational in that setup:
+
+```ini
+dotnet_diagnostic.MATHA001.severity = suggestion
+```
+
+| Rule | Severity | Reports | Code fix |
+|---|---|---|---|
+| [`MATHA001`](#matha001) | Info | The components of one value asserted one by one | One `IsApproximatelyEqualTo` on the value |
+
+The package is for test projects only, so the rule reads every file of a project that references it; generated code is left out. The diagnostic links to its section below.
+
+### MATHA001
+
+**Components of one value asserted one by one** (Info). Reports two or more consecutive statements of one block that each assert one component of the same value within the same tolerance, when together they assert every component of the value's type. Separate assertions stop at the first component that is out of tolerance; one assertion on the value checks every component and its failure lists the delta of each (see [Failure diagnostics](#failure-diagnostics)).
+
+```csharp
+// Reported: the first component out of tolerance hides the others.
+await Assert.That(actual.X).IsEqualTo(target.X).Within(tolerance);
+await Assert.That(actual.Y).IsEqualTo(target.Y).Within(tolerance);
+await Assert.That(actual.Z).IsApproximatelyEqualTo(target.Z, tolerance);
+```
+
+The code fix replaces the statements with one:
+
+```csharp
+await Assert.That(actual).IsApproximatelyEqualTo(new Vector3(target.X, target.Y, target.Z), tolerance);
+```
+
+When the expected values are the components of one value, as here, pass that value instead: `IsApproximatelyEqualTo(target, tolerance)`.
+
+What the rule matches:
+
+- each statement is `await Assert.That(R.C).IsEqualTo(e).Within(t);` (TUnit's absolute tolerance) or `await Assert.That(R.C).IsApproximatelyEqualTo(e, t);` (the scalar `float` and `double` forms of this package), also with named arguments, explicit type arguments on `Assert.That`, a qualified `Assert`, or `That` under `using static TUnit.Assertions.Assert;`, and as a static call of `IsEqualTo` or `IsApproximatelyEqualTo` that passes the source first (`ScalarAssertions.IsApproximatelyEqualTo(Assert.That(v.X), 1f, tolerance)`). A static call that passes the expected value or the tolerance before the source, by name (`IsApproximatelyEqualTo(tolerance: t, source: Assert.That(v.X), expected: e)`), is left alone: C# evaluates arguments in the order they are written, so it evaluates them before it reads `R.C`, where the single assertion reads `R` first;
+- `R` is the same expression in every statement, compared as written, and free of side effects: a local, a parameter, `this`, or a chain of fields and properties without arguments (`pose.Position`, `Pose.Origin.Position`, `nullable.Value`). A call or an indexer is not (`Make().X`, `points[0].X`). Property getters, the components' included, count as free of side effects, as the .NET design guidelines require, and as not throwing, as they ask too: the tuple form reads every component before it checks any. That takes in a getter whose value changes by itself (`DateTime.Now`, `Stopwatch.Elapsed`): in a later statement's expected value, the single assertion reads it once, and earlier than that statement would. A static member counts as well; the static constructor that reading it can run is taken to be free of side effects and not to throw;
+- `t` is the same expression in every statement, compared as written: a constant (`1e-3f`, `2 * Tolerance`) or free of side effects, that is an expression of the kind `R` is (`tolerance`, `Settings.Tolerance`), or a built-in operator, a conversion other than a user-defined one, or a method of `Math` or `MathF` that takes every argument by value, on constants and such expressions (`2 * tolerance`, `(float)tolerance`, `MathF.Abs(tolerance)`), so one evaluation instead of several changes nothing. A user-defined operator or conversion is a call, and a conversion from `dynamic` can call one, so a tolerance that contains one is not free of side effects. The tolerance may throw (`Math.Clamp(tolerance, low, high)`): the first statement evaluates it before any check, as the single assertion does. For `float` components it is not an integer that the conversion to `float` can round: the statements take the tolerance as a `float` and the single assertion takes it as a `double`, so a tolerance of `16777217` would be `16777216` in the statements only. An integer constant that `float` holds (`1`), an integer of at most 16 bits (`short`, `byte`) and an integer cast to `float` in the statement (`(float)count`) are fine;
+- each expected value `e` is a constant or free of side effects in the same way (`target.X`, `start.X + 1f`, `MathF.Cos(angle)`), because the single assertion reads `R` before it evaluates the expected values, evaluates them in the order `X`, `Y`, `Z`, `W`, and evaluates `t` after them;
+- each expected value but the first statement's also cannot throw (see the list below), because the single assertion evaluates every expected value before it checks any component, where the separate statements evaluate an expected value only after every statement before it passed. An exception from it would take the place of the failure of an earlier statement, and a `catch` around the statements would then turn a failing test into a passing one. The first statement evaluates its expected value before any check, as the single assertion does, so that one may throw (`IsEqualTo(1 / divisor)` in the first statement is reported), unless the statement passes a tolerance that can throw too, by name and before it (`IsApproximatelyEqualTo(tolerance: Math.Clamp(t, low, high), expected: 1 / divisor)`): C# evaluates arguments in the order they are written, and the single assertion evaluates the tolerance after the expected values;
+- each `C` is a different component, in any order, and together they are every component of the type of `R`:
+
+| Type of `R` | Components | The single assertion of the fix |
+|---|---|---|
+| `Vector2` | `X`, `Y` | `await Assert.That(R).IsApproximatelyEqualTo(new Vector2(eX, eY), t);` |
+| `Vector3` | `X`, `Y`, `Z` | `await Assert.That(R).IsApproximatelyEqualTo(new Vector3(eX, eY, eZ), t);` |
+| `Vector4`, `Quaternion` | `X`, `Y`, `Z`, `W` | `await Assert.That(R).IsApproximatelyEqualTo(new Vector4(eX, eY, eZ, eW), t);` (`new Quaternion(...)` for a quaternion) |
+| Any other type whose `X`, `Y` and `Z` are `double` instance fields or properties, with no `W` | `X`, `Y`, `Z` | `await Assert.That((R.X, R.Y, R.Z)).IsApproximatelyEqualTo((eX, eY, eZ), t);` |
+| The same, with a `double` `W` | `X`, `Y`, `Z`, `W` | `await Assert.That((R.X, R.Y, R.Z, R.W)).IsApproximatelyEqualTo((eX, eY, eZ, eW), t);` |
+
+An expected value cannot throw when every part of it is one of these:
+
+- a constant;
+- a read free of side effects, as `R` is (a local, a parameter, `this`, or a chain of fields and properties without arguments, from one of these or from a static member), in which every member read on a value is read on `this`, on a value type (`target.X` of a `Vector3`), or on another value, such as a reference or a `Nullable<T>`, that the compiler's nullable analysis knows is not `null` before the statements: declared non-nullable (`pose.Position.X` of a `Pose pose`), checked before them (`maybe.Value.X` after `if (maybe.HasValue)`), or marked with `!`. A dereference in one of the statements does not count, although nullable analysis learns from it for the statements after it: the single assertion may evaluate the later read before it. A reference declared without nullable annotations (where they are off, as under `#nullable disable annotations` or `<Nullable>warnings</Nullable>`, or in an assembly built without them) is oblivious: nullable analysis takes it to be not `null` without knowing it, so a read through it counts as one that can throw, as does a read through a reference or a `Nullable<T>` where nullable analysis is off, as under `#nullable disable`. The rule takes the flow state of nullable analysis as given, and the analysis does not track everything: a value from an API without annotations stored in an annotated local (`var child = legacy.Child;`), a local set to `null` after a lambda that reads it is created, and a field that a call sets to `null` after a check all count as known not `null`. Property getters and static constructors are taken not to throw, as the .NET design guidelines ask of them, in the same way property getters are taken to be free of side effects;
+- a built-in operator on `float` or `double` values, which gives infinity or NaN instead of throwing (`1f / zero`);
+- a built-in operator on integers, but not `/` or `%` (`DivideByZeroException` for a zero divisor, `OverflowException` for `int.MinValue / -1`), nor `+`, `-`, `*` or unary `-` in a `checked` context (`OverflowException`);
+- an implicit numeric conversion (`int` to `float`), an explicit numeric conversion to `float` or `double` (`(float)d`, also from `decimal`), an explicit numeric conversion outside a `checked` context that neither starts nor ends at `decimal` (`(int)d`), or a cast to the same type;
+- a call of one of these methods of `Math` or `MathF`, in an overload whose parameters are all `float` or `double`, which return NaN or an infinity instead of throwing: `Abs`, `Acos`, `Acosh`, `Asin`, `Asinh`, `Atan`, `Atan2`, `Atanh`, `BitDecrement`, `BitIncrement`, `Cbrt`, `Ceiling`, `CopySign`, `Cos`, `Cosh`, `Exp`, `Floor`, `FusedMultiplyAdd`, `IEEERemainder`, `ILogB`, `Log`, `Log10`, `Log2`, `Max`, `MaxMagnitude`, `Min`, `MinMagnitude`, `Pow`, `ReciprocalEstimate`, `ReciprocalSqrtEstimate`, `Round`, `Sin`, `Sinh`, `Sqrt`, `Tan`, `Tanh` and `Truncate`.
+
+Anything else counts as able to throw: an operator on `decimal` (its arithmetic throws `OverflowException`), a `checked` cast to an integer type, an explicit conversion from `float` or `double` to `decimal`, or from `decimal` to another type than `float` or `double`, a cast from a `Nullable<T>` to its value type, an unboxing, `Math.Clamp` (`ArgumentException` when `min > max`), `Sign` of a `float` or `double` (`ArithmeticException` for NaN), `Round` with digits or a `MidpointRounding`, and any overload with a parameter of another type, such as `Math.Abs(int)` (`OverflowException` for `int.MinValue`) or `Math.Max(int, int)`.
+
+The fix writes the expected values in the order `X`, `Y`, `Z`, `W` (each is free of side effects, so their order changes nothing), and the tolerance as written, with a `checked` or `unchecked` around them. It names the type as the file can see it (`Vector3` under `using System.Numerics;`, `System.Numerics.Vector3` without it), writes `Assert.That` and `R` on one line, and keeps a comment before the first statement and one after the last; a statement with a comment or a directive inside it is not reported, so the fix drops none. *Fix all* replaces every group of a document, project or solution at once.
+
+The fix checks the same tolerance per component, except in the edge cases below, where the single assertion is stricter than the statements written with `Within`. Both compare each component with an absolute tolerance, `|actual - expected| <= tolerance`, where NaN matches NaN and an infinity matches the same infinity. The edge cases:
+
+- for `float` components, `Within` subtracts in `float`, and the rounding can bring a difference just over the tolerance down onto it; this package subtracts in `double`, where the difference is not rounded to `float`, so such a difference now fails;
+- a negative or NaN tolerance throws `ArgumentOutOfRangeException` where `Within` compared against it;
+- an infinite tolerance no longer matches an infinity with a finite value or with the opposite infinity, for `float` and `double` components: with `Within`, the difference of either pair is infinite and so within an infinite tolerance.
+
+Statements written with the scalar `IsApproximatelyEqualTo` already compare as the single assertion does.
+
+Left alone:
+
+- a partial group, such as only `X` and `Y` of a `Vector3`: no single assertion says "only X and Y";
+- statements on different receivers or with different tolerances, and a group with another statement between its statements (a declaration, a call, an `await` of anything else, a nested block);
+- a comment or a preprocessor directive between two of the statements or inside one of them (`IsEqualTo(1f /* nominal */)`), and a label passed explicitly (`Assert.That(v.X, "x axis")`, or the expression text of `IsEqualTo` or `IsApproximatelyEqualTo`), which the fix would drop;
+- an expected value that is not a constant or free of side effects in the way above, in any statement: one with side effects (`IsEqualTo(queue.Dequeue())`, `IsEqualTo(await GetAsync())`, `IsEqualTo(Compute(pose))`) could change a component that a later statement reads (`IsEqualTo((v.Y = 1f) - 1f)` sets `v.Y`) while the single assertion reads `R` first, and the fix would evaluate it in another order and before the checks of the statements before it; and the rule does not look into other expressions (`flag ? a : b`, `x ?? 0f`, `points[0].X`);
+- an expected value that can throw after the first statement (`IsEqualTo(1 / divisor)`, `IsEqualTo(Math.Clamp(x, low, high))`, `IsEqualTo(maybe.Value.Y)` without a check of `maybe.HasValue` before the statements): the single assertion would throw it before it checks the components that the statements before it check; and one that can throw in the first statement when that statement passes a tolerance that can throw too, by name and before it;
+- a static call of `IsEqualTo` or `IsApproximatelyEqualTo` that passes the expected value or the tolerance before the source, by name, as it evaluates them before it reads `R.C`;
+- for `float` components, a tolerance that is an `int`, `uint`, `long`, `ulong`, `nint` or `nuint` other than a constant that `float` holds, as the statements may round it and the single assertion does not;
+- a statement that casts the result of `Assert.That` with a cast that can throw (`((IMySource)(object)Assert.That(v.X)).IsApproximatelyEqualTo(1f, t)`), which the fix would drop;
+- a statement with a syntax error, such as a missing `;` while the code is typed;
+- a type with `float` components other than the `System.Numerics` ones, a type with only `X` and `Y` as `double` (there is no two-component tuple form), and one whose `W` is not a `double`;
+- a group whose single assertion would call another `IsApproximatelyEqualTo`, such as one the project declares for `Vector3` in an enclosing namespace, which C# picks before this package's, or another `That`, such as one for `Vector2` in a second class under `using static`: the fix would check something else, or nothing;
+- a group that may be in a scope of TUnit's `Assert.Multiple()`, where each assertion reports its own failure, the form [Pattern: assert each axis individually with `Assert.Multiple`](#pattern-assert-each-axis-individually-with-assertmultiple) offers for a separate check per axis: the body of a `using` statement, or the statements after a `using` declaration in the same block or an enclosing one, whose resource calls `Assert.Multiple()` or has the type it returns, `IDisposable`. So `using (Assert.Multiple())`, `using var scope = Assert.Multiple();`, a scope held in a variable (`using (scope)`) and one a helper returns as `IDisposable` all count. The analyzer cannot tell such a scope from another resource typed `IDisposable` (`logger.BeginScope(...)`), so a group under any of them is left alone too. A scope disposed by calling `Dispose()`, in a `finally` block for instance, does not count.
+
+Not in this rule: `IsRotationallyEquivalentTo` instead of a component-wise quaternion comparison. Whether `q` and `-q` should match is the test's intent, which the analyzer cannot see (see [Pattern: comparing quaternions](#pattern-comparing-quaternions)).
+
+### Configuring the rule
+
+The severity goes in an `.editorconfig`, as for any analyzer. A section path with a folder in it is relative to the folder of the `.editorconfig` file, so the path below belongs in the `.editorconfig` at the repository root:
+
+```ini
+# The root .editorconfig: every test project asserts a value in one statement.
+[tests/**.cs]
+dotnet_diagnostic.MATHA001.severity = warning
+```
+
+In an `.editorconfig` in a test project's own folder, `[*.cs]` covers that project. `none` turns the rule off.
+
+---
+
 ## Cookbook: common patterns
 
 ### Pattern: assert a computed Vector3 against a target
@@ -406,7 +509,7 @@ using (Assert.Multiple())
 }
 ```
 
-Each axis reports as its own assertion. A single `IsApproximatelyEqualTo` call already names every component that exceeded the tolerance, with its delta (v0.2.0+, see [Failure diagnostics](#failure-diagnostics)); use the per-axis form when each axis should be a separate, individually named check.
+Each axis reports as its own assertion. A single `IsApproximatelyEqualTo` call already names every component that exceeded the tolerance, with its delta (v0.2.0+, see [Failure diagnostics](#failure-diagnostics)); use the per-axis form when each axis should be a separate, individually named check. [`MATHA001`](#matha001) leaves per-axis assertions in an `Assert.Multiple()` scope alone when a `using` statement or declaration disposes the scope, written there, held in a variable or returned by a helper.
 
 ### Pattern: comparing quaternions
 
@@ -554,6 +657,7 @@ This reads as "the quaternion is approximately the zero quaternion" and fails fo
 
 - **`IsApproximatelyEqualTo`, not `IsCloseTo`.** TUnit core's `IsCloseTo` is for scalar `double` / `float`; reusing the name on compound types would imply the same scalar-distance semantics and cause bugs. `IsApproximatelyEqualTo` names the compound, component-wise, NaN/infinity-aware comparison. `ScalarAssertions` does provide a scalar `IsApproximatelyEqualTo` for `double` and `float` that follows the same NaN and infinity rules; TUnit's own `IsCloseTo` remains the idiom for scalar distance checks. The core `MathTolerance.IsApproximatelyEqual(double, double, double)` is available to `[GenerateAssertion]` authors.
 - **Components widen to `double`; tolerance is not narrowed to `float`.** A `double` tolerance is kept at full precision and the component difference is computed in `double`, so tight tolerances are not lost to `float` rounding. See [Tolerance precision](#tolerance-precision).
+- **The analyzer ships inside the adapter package.** `MathAssertions.Analyzers.dll` and its code fix, `MathAssertions.CodeFixes.dll`, are in the MathAssertions.TUnit package under `analyzers/dotnet/cs`, versioned with the assertions they guard; the core package has none, as the rule is about the TUnit assertions. Both are built against Roslyn 4.12, below the compiler of the oldest supported SDK, so every compiler and IDE in use loads them. The code fix lives apart from the analyzer because it needs the Roslyn workspace, which the compiler does not load.
 
 ## NaN and infinity semantics
 
@@ -601,6 +705,7 @@ This is a 0.x release and the public API may evolve. Specifically:
 
 - **Additive changes** (new entry points, new tolerance overloads, additional `System.Numerics` types) ship in any patch without breaking ApiCompat. Entry points present in a prior version remain present, with compatible signatures, in every subsequent release that targets the same TFM.
 - **Breaking changes** to existing signatures bump the minor version (0.X.0) and are called out in the [CHANGELOG](CHANGELOG.md). v0.2.0 evolved the source-method return types of the compound `IsApproximatelyEqualTo` family from `bool` to `AssertionResult` to enable rich per-component failure messages, and v0.7.0 those of `IsNormalized` (`Vector3`, `Quaternion`) and `HasMagnitudeApproximately`, so a failure names the length; the generated TUnit chain extensions (`Assert.That(value).IsApproximatelyEqualTo(...)`) are unaffected at the chain-syntax level.
+- **Analyzer rules** keep their IDs. A new rule ships as information unless it reports code that is wrong wherever it appears, and a rule's default severity rises only in a minor release, named in the [CHANGELOG](CHANGELOG.md).
 - **`PackageValidationBaselineVersion`** pins to the previous shipped version, so ApiCompat breakage is caught at pack time. Strict-mode baseline validation captures additive changes and intentional API evolution as accepted entries in `CompatibilitySuppressions.xml`.
 
 The 1.0 milestone signals API stability; see [Limitations and future work](#limitations-and-future-work) for what's still being designed.

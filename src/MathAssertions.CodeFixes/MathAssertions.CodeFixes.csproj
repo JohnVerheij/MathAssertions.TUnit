@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The code fix of MATHA001: it replaces the component assertions of one value with one assertion on the value. It
+    ships inside the MathAssertions.TUnit package under analyzers/dotnet/cs, next to the analyzer, and is not a package
+    of its own. An IDE loads it; the compiler does not, which is why it lives apart from the analyzer: a code fix needs
+    Microsoft.CodeAnalysis.CSharp.Workspaces, and an assembly with an analyzer must not reference it (RS1038). Roslyn is
+    pinned below the central version for the same reason as the analyzer's: the oldest SDK the family supports (.NET 10)
+    ships Roslyn 5.0, and an IDE of that SDK loads only a component built against that version or an older one.
+  -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>MathAssertions.CodeFixes</RootNamespace>
+    <AssemblyName>MathAssertions.CodeFixes</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <!-- The version of the package that ships it, as for the analyzer. -->
+    <Version>0.8.0</Version>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Symbols inside the DLL, as for the analyzer: it ships outside lib/. -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Alphabetical per dpfa Proj0015. Microsoft.CodeAnalysis.CSharp is referenced directly, at the version of the
+         Workspaces package, so that central transitive pinning does not raise it above the version Workspaces needs. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.12.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" VersionOverride="4.12.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The code fix finds the groups with the analyzer's own code. -->
+    <ProjectReference Include="../MathAssertions.Analyzers/MathAssertions.Analyzers.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The code fix works on Roslyn syntax and symbols; the banned list keeps reflection out of it too. -->
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../BannedSymbols.txt" />
+  </ItemGroup>
+
+</Project>
