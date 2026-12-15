@@ -187,7 +187,7 @@ A failed assertion is reported by TUnit as `Expected {expectation}` followed by 
 
 ## Analyzers
 
-This package ships an analyzer for test code with one rule and its code fix (since v0.8.0). The rule is information by default: the IDE shows it as a suggestion with the fix, and it does not fail a build that treats warnings as errors. A blanket `dotnet_analyzer_diagnostic.severity = warning` in `.editorconfig` raises it to a warning too; `dotnet_diagnostic.MATHA001.severity = suggestion` keeps it informational. Raise it in `.editorconfig` to enforce it.
+This package ships an analyzer for test code with one rule and its code fix (since v0.8.0). The rule is information by default: the IDE shows it as a suggestion with the fix, and it does not fail a build that treats warnings as errors. A blanket `dotnet_analyzer_diagnostic.severity = warning` in `.editorconfig` raises it to a warning too, as it does every analyzer rule that is enabled by default and has no more specific severity entry; `dotnet_diagnostic.MATHA001.severity = suggestion`, an entry for the rule, takes precedence over it and keeps the rule informational. Raise it in `.editorconfig` to enforce it.
 
 | Rule | Severity | Reports | Code fix |
 |---|---|---|---|
@@ -202,6 +202,8 @@ await Assert.That(actual.Z).IsEqualTo(target.Z).Within(tolerance);
 // The fix:
 await Assert.That(actual).IsApproximatelyEqualTo(new Vector3(target.X, target.Y, target.Z), tolerance);
 ```
+
+The single assertion evaluates every expected value before it checks any component, so the rule reports a group only when every expected value is free of side effects and every one but the first statement's cannot throw: an integer division, `Math.Clamp` or a read through a reference that the compiler's nullable analysis does not know to be not `null` before the statements, in a later statement, leaves the group alone, as its exception would take the place of an earlier statement's failure.
 
 The failure lists the delta of every component instead of stopping at the first. The fix checks the same tolerance per component, except in these edge cases, where the single assertion is stricter than `Within`: a `float` difference that `Within`'s `float` subtraction rounded onto the tolerance now fails (the difference is formed in `double`); a negative or NaN tolerance now throws `ArgumentOutOfRangeException`; and an infinite tolerance no longer matches an infinity with a finite value or with the opposite infinity, for `float` and `double` components.
 

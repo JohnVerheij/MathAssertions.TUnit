@@ -126,6 +126,31 @@ internal sealed class MathDiagnosticsTests
         }
     }
 
+    /// <summary>An operation without a type, which Roslyn allows, has no special type and is not taken for a value type
+    /// that cannot be <see langword="null"/>, so the analyzer counts it as one that can throw instead of failing on
+    /// it.</summary>
+    [Test]
+    public async Task TypeHelpers_NoType_IsNeitherANumberNorAValueType(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(MathSymbols.SpecialTypeOf(null)).IsEqualTo(SpecialType.None);
+            await Assert.That(ValueEvaluator.IsNonNullableValueType(null)).IsFalse();
+        }
+    }
+
+    /// <summary>An operation that reads no local, parameter, field or property has no declared nullable annotation, as a
+    /// declaration without annotations has none, so nullable analysis is not trusted for it.</summary>
+    [Test]
+    public async Task DeclaredAnnotation_OfAnotherOperation_IsNone(CancellationToken cancellationToken)
+    {
+        var invocation = await InvocationAsync(cancellationToken);
+
+        await Assert.That(ValueEvaluator.DeclaredAnnotation(invocation)).IsEqualTo(NullableAnnotation.None);
+    }
+
     /// <summary>The analyzer runs on a compilation without references and reports nothing.</summary>
     [Test]
     public async Task Analyzer_OnACompilationWithoutReferences_ReportsNothing(CancellationToken cancellationToken)

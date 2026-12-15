@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -15,6 +16,49 @@ internal sealed class MathSymbols
 {
     /// <summary>The name of the assembly whose generated scalar <c>IsApproximatelyEqualTo</c> the rule recognizes.</summary>
     private const string AdapterAssembly = "MathAssertions.TUnit";
+
+    /// <summary>The names of the methods of <c>System.Math</c> and <c>System.MathF</c> whose <see langword="float"/> and
+    /// <see langword="double"/> overloads cannot throw (see <see cref="CannotThrow"/>), as their documentation and source
+    /// show for .NET 10 and .NET 11.</summary>
+    private static readonly ImmutableHashSet<string> NonThrowingMathMethods = ImmutableHashSet.Create(
+        StringComparer.Ordinal,
+        "Abs",
+        "Acos",
+        "Acosh",
+        "Asin",
+        "Asinh",
+        "Atan",
+        "Atan2",
+        "Atanh",
+        "BitDecrement",
+        "BitIncrement",
+        "Cbrt",
+        "Ceiling",
+        "CopySign",
+        "Cos",
+        "Cosh",
+        "Exp",
+        "Floor",
+        "FusedMultiplyAdd",
+        "IEEERemainder",
+        "ILogB",
+        "Log",
+        "Log10",
+        "Log2",
+        "Max",
+        "MaxMagnitude",
+        "Min",
+        "MinMagnitude",
+        "Pow",
+        "ReciprocalEstimate",
+        "ReciprocalSqrtEstimate",
+        "Round",
+        "Sin",
+        "Sinh",
+        "Sqrt",
+        "Tan",
+        "Tanh",
+        "Truncate");
 
     /// <summary>Resolves the symbols of <paramref name="compilation"/>.</summary>
     /// <param name="compilation">The compilation being analyzed.</param>
@@ -167,6 +211,42 @@ internal sealed class MathSymbols
     /// <returns>Whether it is.</returns>
     public bool IsMathMethod(IMethodSymbol method)
         => Is(method.ContainingType, SystemMath) || Is(method.ContainingType, SystemMathF);
+
+    /// <summary>Whether a method of <c>System.Math</c> or <c>System.MathF</c> cannot throw, whatever its arguments: one of
+    /// <see cref="NonThrowingMathMethods"/> whose parameters are all <see langword="float"/> or
+    /// <see langword="double"/>. These return NaN or an infinity where a value is out of their domain. The other
+    /// overloads of those names can throw (<c>Abs(int.MinValue)</c> overflows, <c>Round(x, digits)</c> rejects digits
+    /// out of range, <c>Round(x, mode)</c> an undefined mode), and so can <c>Clamp</c> (<see cref="ArgumentException"/> when <c>min &gt; max</c>) and <c>Sign</c>
+    /// of a <see langword="float"/> or <see langword="double"/> (<see cref="ArithmeticException"/> for NaN).</summary>
+    /// <param name="mathMethod">A method of <c>System.Math</c> or <c>System.MathF</c> (see <see cref="IsMathMethod"/>).</param>
+    /// <returns>Whether it cannot.</returns>
+    public static bool CannotThrow(IMethodSymbol mathMethod)
+        => NonThrowingMathMethods.Contains(mathMethod.Name)
+            && mathMethod.Parameters.All(static parameter => IsFloatingPoint(parameter.Type.SpecialType));
+
+    /// <summary>Gets the special type of a type.</summary>
+    /// <param name="type">The type, or <see langword="null"/> for an operation without one.</param>
+    /// <returns>Its special type, or <see cref="SpecialType.None"/> for no type.</returns>
+    public static SpecialType SpecialTypeOf(ITypeSymbol? type) => type?.SpecialType ?? SpecialType.None;
+
+    /// <summary>Whether a type is <see langword="float"/> or <see langword="double"/>.</summary>
+    /// <param name="type">The special type of the type.</param>
+    /// <returns>Whether it is.</returns>
+    public static bool IsFloatingPoint(SpecialType type) => type is SpecialType.System_Single or SpecialType.System_Double;
+
+    /// <summary>Whether a type is one of C#'s integral types: <see langword="sbyte"/>, <see langword="byte"/>,
+    /// <see langword="short"/>, <see langword="ushort"/>, <see langword="int"/>, <see langword="uint"/>,
+    /// <see langword="long"/>, <see langword="ulong"/>, <see langword="nint"/>, <see langword="nuint"/> or
+    /// <see langword="char"/>.</summary>
+    /// <param name="type">The special type of the type.</param>
+    /// <returns>Whether it is.</returns>
+    public static bool IsInteger(SpecialType type)
+        => type is SpecialType.System_SByte or SpecialType.System_Byte
+            or SpecialType.System_Int16 or SpecialType.System_UInt16
+            or SpecialType.System_Int32 or SpecialType.System_UInt32
+            or SpecialType.System_Int64 or SpecialType.System_UInt64
+            or SpecialType.System_IntPtr or SpecialType.System_UIntPtr
+            or SpecialType.System_Char;
 
     /// <summary>Gets the components of a <c>System.Numerics</c> type that has a single-assertion form.</summary>
     /// <param name="type">The type of the asserted value.</param>

@@ -113,37 +113,58 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                 """,
             cancellationToken);
 
-    /// <summary>Statements in the order <c>X</c>, <c>Y</c>, <c>Z</c> under a constant tolerance keep an expected value with
-    /// side effects in the last statement: the fix evaluates it last as well. The expected values before it are built-in
-    /// operators and <c>MathF</c> methods on values free of side effects.</summary>
+    /// <summary>An expected value that can throw stays in the fix when the first statement has it: that statement evaluates
+    /// it before any check, as the single assertion does. The expected values after it cannot throw (a built-in operator,
+    /// a <c>MathF</c> method), and the fix writes all of them in component order.</summary>
     [Test]
-    public Task InOrder_LastExpectedWithSideEffects_StaysLast(CancellationToken cancellationToken)
+    public Task FirstExpectedThatCanThrow_StaysInTheFix(CancellationToken cancellationToken)
         => AnalyzerHarness.VerifyFixAsync(
             AnalyzerHarness.Usings + """
                 public class Fix
                 {
-                    private static Task<float> Get(float value) => Task.FromResult(value);
-
-                    public async Task Test(Vector3 v, Queue<float> q, float before, float angle)
+                    public async Task Test(Vector3 v, int divisor, float before, float angle)
                     {
-                        {|MATHA001:await Assert.That(v.X).IsEqualTo(before + 1f).Within(1e-3f);|}
-                        await Assert.That(v.Y).IsEqualTo(MathF.Cos(angle)).Within(1e-3f);
-                        await Assert.That(v.Z).IsEqualTo(await Get(q.Dequeue())).Within(1e-3f);
+                        {|MATHA001:await Assert.That(v.Y).IsEqualTo(1 / divisor).Within(1e-3f);|}
+                        await Assert.That(v.X).IsEqualTo(before + 1f).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(MathF.Cos(angle)).Within(1e-3f);
                     }
                 }
                 """,
             AnalyzerHarness.Usings + """
                 public class Fix
                 {
-                    private static Task<float> Get(float value) => Task.FromResult(value);
-
-                    public async Task Test(Vector3 v, Queue<float> q, float before, float angle)
+                    public async Task Test(Vector3 v, int divisor, float before, float angle)
                     {
-                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(before + 1f, MathF.Cos(angle), await Get(q.Dequeue())), 1e-3f);
+                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(before + 1f, 1 / divisor, MathF.Cos(angle)), 1e-3f);
                     }
                 }
                 """,
             cancellationToken);
+
+    /// <summary>A group with an expected value that can throw after the first statement gets no fix, even for a diagnostic
+    /// left from an earlier analysis: the single assertion would evaluate it before the check of the first statement, so
+    /// a <see langword="catch"/> around the statements would turn their failure into a pass.</summary>
+    [Test]
+    public async Task LaterExpectedThatCanThrow_GetsNoFix(CancellationToken cancellationToken)
+    {
+        using var workspace = new AdhocWorkspace();
+        var document = AnalyzerHarness.CreateDocument(workspace, AnalyzerHarness.Usings + """
+            public class Fix
+            {
+                public async Task Test(Vector3 v, int divisor)
+                {
+                    await Assert.That(v.X).IsApproximatelyEqualTo(0f, 0f);
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(1 / divisor, 0f);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(0f, 0f);
+                }
+            }
+            """);
+        var statements = Statements((await document.GetSyntaxRootAsync(cancellationToken))!);
+
+        var actions = await AnalyzerHarness.CodeFixesAsync(document, Stale(statements[0]), cancellationToken);
+
+        await Assert.That(actions).IsEmpty();
+    }
 
     /// <summary>A call to <c>Assert.That</c> or a receiver written over several lines becomes one line, with no white space
     /// inside the member accesses.</summary>

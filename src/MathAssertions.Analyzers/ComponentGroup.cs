@@ -65,7 +65,7 @@ internal sealed class ComponentGroup
             var assertion = ComponentAssertion.Parse(statement, model, symbols, cancellationToken);
             if (run.Count > 0 && (assertion is null || !Continues(run, assertion)))
             {
-                if (Close(run, model, symbols) is { } group)
+                if (Close(run, model, symbols, cancellationToken) is { } group)
                 {
                     yield return group;
                 }
@@ -79,7 +79,7 @@ internal sealed class ComponentGroup
             }
         }
 
-        if (Close(run, model, symbols) is { } last)
+        if (Close(run, model, symbols, cancellationToken) is { } last)
         {
             yield return last;
         }
@@ -167,13 +167,14 @@ internal sealed class ComponentGroup
     /// <param name="run">The run.</param>
     /// <param name="model">The semantic model.</param>
     /// <param name="symbols">The symbols of the compilation.</param>
+    /// <param name="cancellationToken">The analysis token.</param>
     /// <returns>The group, or <see langword="null"/> when the run is a single statement, may run in an
     /// <c>Assert.Multiple</c> scope (where each assertion reports its own failure, a form the README offers for a separate
     /// check per axis; see <see cref="InAssertMultiple"/>),
-    /// asserts only some components (no single assertion says "only X and Y"), has an expected value whose side effects
-    /// one assertion could see in another order (see <see cref="ReadsTheSameValues"/>), or would call another
+    /// asserts only some components (no single assertion says "only X and Y"), has an expected value that one assertion
+    /// would evaluate with another outcome (see <see cref="DoesWhatTheStatementsDo"/>), or would call another
     /// <c>IsApproximatelyEqualTo</c> than this package's.</returns>
-    private static ComponentGroup? Close(List<ComponentAssertion> run, SemanticModel model, MathSymbols symbols)
+    private static ComponentGroup? Close(List<ComponentAssertion> run, SemanticModel model, MathSymbols symbols, CancellationToken cancellationToken)
     {
         if (run.Count < 2 || InAssertMultiple(run[0].Operation, symbols))
         {
@@ -186,7 +187,7 @@ internal sealed class ComponentGroup
         var components = numerics ?? DoubleComponents(type, model, run[0].Statement.SpanStart);
         string[] asserted = [.. ComponentAssertion.Order.Where(
             component => run.Exists(assertion => string.Equals(assertion.Component, component, StringComparison.Ordinal)))];
-        if (!string.Equals(string.Concat(asserted), components, StringComparison.Ordinal) || !ReadsTheSameValues(run, asserted))
+        if (!string.Equals(string.Concat(asserted), components, StringComparison.Ordinal) || !DoesWhatTheStatementsDo(run, new ValueEvaluator(model, symbols, run[0].Statement.SpanStart, cancellationToken)))
         {
             return null;
         }
@@ -196,22 +197,33 @@ internal sealed class ComponentGroup
     }
 
     /// <summary>
-    /// Whether one assertion sees the values the statements see. Each statement reads its component, then evaluates its
-    /// expected value, then the tolerance; the single assertion reads the value first, then evaluates the expected values
-    /// in component order, then the tolerance once. So every expected value but the last statement's must be stable:
-    /// evaluating it changes nothing that a later statement reads. The last one may have side effects only when the
-    /// statements are in component order, so that the fix evaluates it last as well, after every read of the value, and
-    /// the tolerance is a constant, which it cannot change.
+    /// Whether one assertion does what the statements do with their expected values. Each statement reads its component,
+    /// evaluates its expected value and the tolerance (in the order the arguments are written), and then checks the
+    /// component, so it evaluates its expected value only when every statement before it passed. The single assertion
+    /// reads the value, evaluates every expected value in component order and then the tolerance, once, and only then
+    /// checks the components. So every expected value must be free of side effects, as the fix evaluates it in another
+    /// order and after every read of the value; and every expected value but the first statement's must not throw, as the
+    /// fix evaluates it before the checks of the statements before it, whose failure its exception would replace: a
+    /// <see langword="catch"/> around the statements could then turn a failing test into a passing one. The first
+    /// statement evaluates its expected value and the tolerance before any check, as the single assertion does, so either
+    /// may throw, but not both when the statement evaluates the tolerance first: the single assertion would throw the
+    /// expected value's exception instead of the tolerance's.
+    /// <para>What can throw is judged by what nullable analysis knows before the statements: a dereference in a statement
+    /// teaches it that a value is not <see langword="null"/> after that statement, but the single assertion may evaluate
+    /// a later statement's expected value before that dereference.</para>
     /// </summary>
     /// <param name="run">The run, in the order of the statements.</param>
-    /// <param name="ordered">Its components in component order.</param>
+    /// <param name="knownBefore">The evaluator that asks nullable analysis what it knows before the first statement.</param>
     /// <returns>Whether it does.</returns>
-    private static bool ReadsTheSameValues(List<ComponentAssertion> run, string[] ordered)
+    private static bool DoesWhatTheStatementsDo(List<ComponentAssertion> run, ValueEvaluator knownBefore)
     {
-        var last = run[run.Count - 1];
-        return run.TrueForAll(assertion => assertion.ExpectedIsStable || ReferenceEquals(assertion, last))
-            && (last.ExpectedIsStable
-                || (last.ToleranceIsConstant && run.Select(static assertion => assertion.Component).SequenceEqual(ordered, StringComparer.Ordinal)));
+        var first = run[0];
+        var firstExpected = knownBefore.Evaluate(first.ExpectedOperation);
+        return firstExpected is not Evaluation.HasSideEffects
+            && (firstExpected is Evaluation.CannotThrow
+                || !first.EvaluatesToleranceFirst
+                || knownBefore.Evaluate(first.ToleranceOperation) is Evaluation.CannotThrow)
+            && run.Skip(1).All(assertion => knownBefore.Evaluate(assertion.ExpectedOperation) is Evaluation.CannotThrow);
     }
 
     /// <summary>Whether an operation may run in a scope of TUnit's <c>Assert.Multiple</c>: in the body of a

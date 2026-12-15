@@ -15,13 +15,13 @@ namespace MathAssertions.Analyzers;
 /// every component of <c>R</c>'s type: <c>X</c> and <c>Y</c> of a <c>Vector2</c>, <c>X</c>, <c>Y</c> and <c>Z</c> of a
 /// <c>Vector3</c>, <c>X</c>, <c>Y</c>, <c>Z</c> and <c>W</c> of a <c>Vector4</c> or a <c>Quaternion</c>, and those of
 /// another type whose <c>X</c>, <c>Y</c> and <c>Z</c> are <see langword="double"/> and that has no <c>W</c> or a
-/// <see langword="double"/> one. Every expected value but the last statement's is stable (a constant, free of side
-/// effects, or a built-in operator or <c>Math</c> method on such values), as one assertion reads the value before it
-/// evaluates them; the last one may be any expression when the statements are in the order <c>X</c>, <c>Y</c>, <c>Z</c>,
-/// <c>W</c> and the tolerance is a constant. A statement with a syntax error, a comment or a directive inside it, or a
-/// label passed explicitly is not part of a group, and a group whose single assertion would call another
-/// <c>IsApproximatelyEqualTo</c> than this package's is not reported. The diagnostic is on the first statement, with the
-/// others as additional locations.
+/// <see langword="double"/> one. Every expected value is free of side effects (a constant, a read, or a built-in operator,
+/// a conversion or a <c>Math</c> method on such values), as one assertion reads the value before it evaluates them, in
+/// another order; and every expected value but the first statement's cannot throw, as one assertion evaluates them all
+/// before it checks a component (see <see cref="ValueEvaluator"/>). A statement with a syntax error, a comment or a
+/// directive inside it, or a label passed explicitly is not part of a group, and a group whose single assertion would
+/// call another <c>IsApproximatelyEqualTo</c> than this package's is not reported. The diagnostic is on the first
+/// statement, with the others as additional locations.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ComponentsAssertedOneByOneAnalyzer : DiagnosticAnalyzer

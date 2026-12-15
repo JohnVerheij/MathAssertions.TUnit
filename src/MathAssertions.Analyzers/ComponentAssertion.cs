@@ -15,10 +15,10 @@ namespace MathAssertions.Analyzers;
 /// <c>await Assert.That(R.C).IsApproximatelyEqualTo(e, t);</c> (MathAssertions' scalar overloads). <c>R</c> is free of side
 /// effects (a local, a parameter, <see langword="this"/>, or a chain of fields and properties without arguments, a
 /// property getter taken to be free of side effects, as the .NET design guidelines require), <c>C</c> is <c>X</c>,
-/// <c>Y</c>, <c>Z</c> or <c>W</c>, and <c>t</c> is stable (see <see cref="IsStable"/>), so that one assertion on the whole
-/// value evaluates them once without changing what the test does. The statement has no syntax error, no comment or
-/// directive inside it, and no argument besides <c>R.C</c>, <c>e</c> and <c>t</c> (such as a label for
-/// <c>Assert.That</c>), so the fix drops nothing of it.
+/// <c>Y</c>, <c>Z</c> or <c>W</c>, and <c>t</c> has no side effects (see <see cref="ValueEvaluator"/>), so that one
+/// assertion on the whole value evaluates them once without changing what the test does. The statement has no syntax
+/// error, no comment or directive inside it, and no argument besides <c>R.C</c>, <c>e</c> and <c>t</c> (such as a label
+/// for <c>Assert.That</c>), so the fix drops nothing of it.
 /// </summary>
 internal sealed class ComponentAssertion
 {
@@ -33,9 +33,7 @@ internal sealed class ComponentAssertion
     /// <param name="receiverType">The type of <paramref name="receiver"/>.</param>
     /// <param name="component">The asserted component.</param>
     /// <param name="expected">The expected value of the component.</param>
-    /// <param name="expectedIsStable">Whether the expected value is stable.</param>
     /// <param name="tolerance">The tolerance.</param>
-    /// <param name="toleranceIsConstant">Whether the tolerance is a constant.</param>
     private ComponentAssertion(
         StatementSyntax statement,
         IOperation operation,
@@ -43,10 +41,8 @@ internal sealed class ComponentAssertion
         ExpressionSyntax receiver,
         ITypeSymbol? receiverType,
         string component,
-        SyntaxNode expected,
-        bool expectedIsStable,
-        SyntaxNode tolerance,
-        bool toleranceIsConstant)
+        IOperation expected,
+        IOperation tolerance)
     {
         Statement = statement;
         Operation = operation;
@@ -54,10 +50,8 @@ internal sealed class ComponentAssertion
         Receiver = receiver;
         ReceiverType = receiverType;
         Component = component;
-        Expected = expected;
-        ExpectedIsStable = expectedIsStable;
-        Tolerance = tolerance;
-        ToleranceIsConstant = toleranceIsConstant;
+        ExpectedOperation = expected;
+        ToleranceOperation = tolerance;
     }
 
     /// <summary>Gets the statement.</summary>
@@ -83,19 +77,23 @@ internal sealed class ComponentAssertion
     /// <summary>Gets the asserted component: <c>X</c>, <c>Y</c>, <c>Z</c> or <c>W</c>.</summary>
     public string Component { get; }
 
-    /// <summary>Gets the expression of the expected value of the component.</summary>
-    public SyntaxNode Expected { get; }
+    /// <summary>Gets the expected value of the component, whose evaluation (see <see cref="ValueEvaluator"/>) tells whether
+    /// the fix may evaluate it in another order and before the checks of the statements before it.</summary>
+    public IOperation ExpectedOperation { get; }
 
-    /// <summary>Gets a value indicating whether <see cref="Expected"/> is stable (see <see cref="IsStable"/>): the fix may
-    /// evaluate it in another order, and evaluating it changes nothing that another statement reads.</summary>
-    public bool ExpectedIsStable { get; }
+    /// <summary>Gets the expression of the expected value of the component.</summary>
+    public SyntaxNode Expected => ExpectedOperation.Syntax;
+
+    /// <summary>Gets the tolerance, which has no side effects (see <see cref="ValueEvaluator"/>).</summary>
+    public IOperation ToleranceOperation { get; }
 
     /// <summary>Gets the expression of the tolerance.</summary>
-    public SyntaxNode Tolerance { get; }
+    public SyntaxNode Tolerance => ToleranceOperation.Syntax;
 
-    /// <summary>Gets a value indicating whether <see cref="Tolerance"/> is a constant, which no expected value can
-    /// change.</summary>
-    public bool ToleranceIsConstant { get; }
+    /// <summary>Gets a value indicating whether the statement evaluates the tolerance before the expected value: C#
+    /// evaluates arguments in the order they are written, and named arguments can put the tolerance first
+    /// (<c>IsApproximatelyEqualTo(tolerance: t, expected: e)</c>), where the single assertion evaluates it last.</summary>
+    public bool EvaluatesToleranceFirst => Tolerance.SpanStart < Expected.SpanStart;
 
     /// <summary>Reads a statement as a component assertion.</summary>
     /// <param name="statement">The statement.</param>
@@ -109,7 +107,9 @@ internal sealed class ComponentAssertion
             || model.GetOperation(awaited, cancellationToken) is not IInvocationOperation assertion
             || Shape(assertion, symbols) is not (var source, var expected, var tolerance)
             || ReadSource(source, symbols) is not (var that, var receiver, var access)
-            || !IsStable(tolerance, symbols)
+            // Each statement evaluates the tolerance, the first one before any check, so it may throw, but the fix
+            // evaluates it once.
+            || new ValueEvaluator(model, symbols, statement.SpanStart, cancellationToken).Evaluate(tolerance) is Evaluation.HasSideEffects
             // The fix would drop a comment or a directive inside the statement.
             || !IsBlank(Inside(statement)))
         {
@@ -123,10 +123,8 @@ internal sealed class ComponentAssertion
             access.Expression,
             receiver.Type,
             access.Name.Identifier.ValueText,
-            expected.Syntax,
-            IsStable(expected, symbols),
-            tolerance.Syntax,
-            tolerance.ConstantValue.HasValue);
+            expected,
+            tolerance);
     }
 
     /// <summary>Whether trivia is only white space and line ends.</summary>
@@ -210,7 +208,7 @@ internal sealed class ComponentAssertion
         if (AssertThat(source, symbols) is not { } that
             || MathSymbols.Argument(that, 0) is not IMemberReferenceOperation { Instance: { } receiver, Syntax: MemberAccessExpressionSyntax access } component
             || !Order.Contains(component.Member.Name, StringComparer.Ordinal)
-            || !IsSideEffectFree(receiver))
+            || !ValueEvaluator.IsSideEffectFree(receiver))
         {
             return null;
         }
@@ -229,75 +227,6 @@ internal sealed class ComponentAssertion
             && MathSymbols.PassesAtMost(that, 1)
             ? that
             : null;
-
-    /// <summary>Whether a value is stable: evaluating it changes nothing, so it is the same however often and in whatever
-    /// order it is evaluated, and it does not change what the code around it reads. A constant; an expression free of side
-    /// effects (see <see cref="IsSideEffectFree"/>); a built-in operator on stable values (<c>start.X + 1f</c>, <c>-y</c>);
-    /// or a method of <c>System.Math</c> or <c>System.MathF</c> that takes every argument by value, on stable values
-    /// (<c>MathF.Cos(angle)</c>). A conversion by a user-defined operator calls the operator, as does a user-defined
-    /// operator, and a conversion from <see langword="dynamic"/> can call one, so none of them is stable.</summary>
-    /// <param name="value">The tolerance, the expected value, or a part of one.</param>
-    /// <param name="symbols">The symbols of the compilation.</param>
-    /// <returns>Whether it is stable.</returns>
-    private static bool IsStable(IOperation value, MathSymbols symbols)
-        => value.ConstantValue.HasValue || IsStableOperation(MathSymbols.SkipConversions(value), symbols);
-
-    /// <summary>Whether an operation that is not a constant, with no conversion around it that runs no code, is stable
-    /// (see <see cref="IsStable"/>).</summary>
-    /// <param name="operation">The operation.</param>
-    /// <param name="symbols">The symbols of the compilation.</param>
-    /// <returns>Whether it is stable.</returns>
-    private static bool IsStableOperation(IOperation operation, MathSymbols symbols) => operation switch
-    {
-        IUnaryOperation unary => IsBuiltInOnStable(unary.OperatorMethod, [unary.Operand], symbols),
-        IBinaryOperation binary => IsBuiltInOnStable(binary.OperatorMethod, [binary.LeftOperand, binary.RightOperand], symbols),
-        IInvocationOperation call => symbols.IsMathMethod(call.TargetMethod)
-            && call.TargetMethod.Parameters.All(static parameter => parameter.RefKind is RefKind.None)
-            && call.Arguments.All(argument => IsStable(argument.Value, symbols)),
-        _ => IsSideEffectFree(operation),
-    };
-
-    /// <summary>Whether an operator is built in (no user-defined method implements it) and its operands are stable.</summary>
-    /// <param name="operatorMethod">The method that implements the operator, or <see langword="null"/> for a built-in
-    /// operator.</param>
-    /// <param name="operands">The operands.</param>
-    /// <param name="symbols">The symbols of the compilation.</param>
-    /// <returns>Whether it is.</returns>
-    private static bool IsBuiltInOnStable(IMethodSymbol? operatorMethod, IOperation[] operands, MathSymbols symbols)
-        => operatorMethod is null && Array.TrueForAll(operands, operand => IsStable(operand, symbols));
-
-    /// <summary>Whether evaluating an expression once instead of several times cannot change what a test does: a local, a
-    /// parameter, <see langword="this"/>, or a field or a property without arguments of such an expression or of a
-    /// type. A property getter is taken to be free of side effects, as the .NET design guidelines require. The chain is
-    /// walked in a loop, from the last member to its root.</summary>
-    /// <param name="operation">The expression.</param>
-    /// <returns>Whether it is free of side effects.</returns>
-    private static bool IsSideEffectFree(IOperation operation)
-    {
-        var current = operation;
-        while (ValueMember(current) is { } member)
-        {
-            // A static member has no instance, so nothing before it is evaluated.
-            if (member.Instance is not { } instance)
-            {
-                return true;
-            }
-
-            current = instance;
-        }
-
-        return current is ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation;
-    }
-
-    /// <summary>Gets the member an expression reads when it is a field or a property without arguments.</summary>
-    /// <param name="operation">The expression.</param>
-    /// <returns>The member reference, or <see langword="null"/> for another expression.</returns>
-    private static IMemberReferenceOperation? ValueMember(IOperation operation) => operation switch
-    {
-        IFieldReferenceOperation field => field,
-        IPropertyReferenceOperation { Arguments.IsEmpty: true } property => property,
-        _ => null,
-    };
 
     /// <summary>Gets the trivia inside a statement: all of it but the leading trivia of its first token and the trailing
     /// trivia of its last, which the fix keeps.</summary>

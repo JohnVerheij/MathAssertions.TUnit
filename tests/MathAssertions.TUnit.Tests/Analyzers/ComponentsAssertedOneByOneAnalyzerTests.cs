@@ -120,9 +120,30 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
             }
             """, cancellationToken);
 
-    /// <summary>The tolerances that count: a constant, a constant expression, a parameter, a field, and a <see langword="float"/>
-    /// converted to the <see langword="double"/> of the overload; the other spellings of the call count too: explicit type
-    /// arguments, a qualified <c>Assert</c>, and named arguments in any order.</summary>
+    /// <summary><see langword="this"/> as the receiver, written out, is reported, in the tuple form for a type with
+    /// <see langword="double"/> components.</summary>
+    [Test]
+    public Task ThisAsTheReceiver_IsReported(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public sealed class Self
+            {
+                public double X { get; set; }
+                public double Y { get; set; }
+                public double Z { get; set; }
+
+                public async Task Test()
+                {
+                    {|MATHA001:await Assert.That(this.X).IsEqualTo(1.0).Within(1e-9);|}
+                    await Assert.That(this.Y).IsEqualTo(2.0).Within(1e-9);
+                    await Assert.That(this.Z).IsEqualTo(3.0).Within(1e-9);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The tolerances that count: a constant, a constant expression, a parameter, a field, a <see langword="float"/>
+    /// converted to the <see langword="double"/> of the overload, and a <see langword="double"/> cast to
+    /// <see langword="float"/>; the other spellings of the call count too: explicit type arguments, a qualified
+    /// <c>Assert</c>, and named arguments in any order.</summary>
     [Test]
     public Task TolerancesAndSpellings_AreReported(CancellationToken cancellationToken)
         => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
@@ -131,8 +152,11 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                 private const float Tolerance = 1e-3f;
                 private readonly float _tolerance = 1e-3f;
 
-                public async Task Test(Vector3 v, float tolerance, Position p)
+                public async Task Test(Vector3 v, float tolerance, Position p, double wide)
                 {
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within((float)wide);|}
+                    await Assert.That(v.Y).IsEqualTo(2f).Within((float)wide);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within((float)wide);
                     {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(Tolerance);|}
                     await Assert.That(v.Y).IsEqualTo(2f).Within(Tolerance);
                     await Assert.That(v.Z).IsEqualTo(3f).Within(Tolerance);
@@ -755,13 +779,13 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
             }
             """, cancellationToken);
 
-    /// <summary>Statements out of the order <c>X</c>, <c>Y</c>, <c>Z</c>, <c>W</c> are left alone when an expected value has
-    /// side effects (a call, an <see langword="await"/>, a conversion by a user-defined operator), as the fix would evaluate
-    /// the expected values in another order; so are statements in that order with side effects before the last one. In
-    /// that order with side effects in the last one only, or with expected values free of side effects, they are
-    /// reported.</summary>
+    /// <summary>An expected value with side effects (a call, an <see langword="await"/>, a conversion by a user-defined
+    /// operator) is left alone in any statement, in and out of the order <c>X</c>, <c>Y</c>, <c>Z</c>, <c>W</c>: the fix
+    /// would evaluate it in another order, after every read of the value, and before the checks of the statements before
+    /// it, whose failure its exception would replace. That takes in the last statement in that order under a constant
+    /// tolerance. Expected values free of side effects in another order are reported.</summary>
     [Test]
-    public Task OutOfOrder_ExpectedWithSideEffects_IsLeftAlone(CancellationToken cancellationToken)
+    public Task ExpectedWithSideEffects_IsLeftAlone(CancellationToken cancellationToken)
         => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
             public readonly struct Nominal
             {
@@ -790,7 +814,7 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                     await Assert.That(v.Y).IsEqualTo(await Get(2f)).Within(1e-3f);
                     await Assert.That(v.Z).IsEqualTo(nominal).Within(1e-3f);
                     q.Clear();
-                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
                     await Assert.That(v.Y).IsEqualTo(y).Within(1e-3f);
                     await Assert.That(v.Z).IsEqualTo(nominal).Within(1e-3f);
                     q.Clear();
@@ -805,8 +829,9 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
     /// statements in the order <c>X</c>, <c>Y</c>, <c>Z</c>, <c>W</c> are left alone when an expected value could change
     /// what a later statement reads: one with side effects before the last statement, which could change a component read
     /// after it (an assignment to the value, a call that changes the object it reads) for a vector, a quaternion and
-    /// <see langword="double"/> components; and one in the last statement when the tolerance is not a constant, which it
-    /// could change. Under a constant tolerance, the last expected value may have side effects.</summary>
+    /// <see langword="double"/> components; and one in the last statement that changes the tolerance. One in the last
+    /// statement under a constant tolerance is left alone too: the fix would evaluate it before the checks of the
+    /// statements before it, and <c>Dequeue</c> throws on an empty queue.</summary>
     [Test]
     public Task InOrder_ExpectedThatCanChangeALaterRead_IsLeftAlone(CancellationToken cancellationToken)
         => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
@@ -840,7 +865,7 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                     await Assert.That(a.X).IsEqualTo(1f).Within(tolerance);
                     await Assert.That(a.Y).IsEqualTo(2f).Within(tolerance);
                     await Assert.That(a.Z).IsEqualTo((tolerance = 1f) + 2f).Within(tolerance);
-                    {|MATHA001:await Assert.That(a.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(a.X).IsEqualTo(1f).Within(1e-3f);
                     await Assert.That(a.Y).IsEqualTo(2f).Within(1e-3f);
                     await Assert.That(a.Z).IsEqualTo(q.Dequeue()).Within(1e-3f);
                 }
@@ -903,6 +928,498 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
                     await Assert.That(v.Y).IsEqualTo((float)(d + 1f)).Within(1e-3f);
                     await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
                     await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The single assertion evaluates every expected value before it checks a component, so an expected value that
+    /// can throw after the first statement is left alone: its exception would replace the failure of an earlier
+    /// assertion, and a <see langword="catch"/> around the statements would turn the failing test into a passing one.
+    /// Integer division by a zero divisor, in a later statement out of the order <c>X</c>, <c>Y</c>, <c>Z</c> and in
+    /// that order.</summary>
+    [Test]
+    public Task ExpectedThatCanThrow_AfterTheFirstStatement_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Throwing
+            {
+                public async Task OutOfOrder(Vector3 v, int divisor)
+                {
+                    try
+                    {
+                        await Assert.That(v.X).IsApproximatelyEqualTo(0f, 0f);
+                        await Assert.That(v.Z).IsApproximatelyEqualTo(1 / divisor, 0f);
+                        await Assert.That(v.Y).IsApproximatelyEqualTo(0f, 0f);
+                    }
+                    catch (DivideByZeroException)
+                    {
+                    }
+                }
+
+                public async Task InOrder(Vector3 v, int divisor)
+                {
+                    try
+                    {
+                        await Assert.That(v.X).IsApproximatelyEqualTo(0f, 0f);
+                        await Assert.That(v.Y).IsApproximatelyEqualTo(1 / divisor, 0f);
+                        await Assert.That(v.Z).IsApproximatelyEqualTo(0f, 0f);
+                    }
+                    catch (DivideByZeroException)
+                    {
+                    }
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The operators that can throw, after the first statement: integer <c>/</c> and <c>%</c>; integer
+    /// <c>+</c>, <c>-</c>, <c>*</c> and unary <c>-</c> in a <see langword="checked"/> context; and any operator on
+    /// <see langword="decimal"/>, binary or unary. Each group would be reported without it.</summary>
+    [Test]
+    public Task OperatorsThatCanThrow_AfterTheFirstStatement_AreLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Operators
+            {
+                public async Task Test(Vector3 v, int a, int b, decimal m, decimal n)
+                {
+                    var step = 0;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(a / b).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(a % b).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(checked(a + b)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(checked(-a)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)(m * n)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)-m).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The conversions that can throw, after the first statement: one in a <see langword="checked"/> context to
+    /// an integer type, one to <see langword="decimal"/>, one from <see langword="decimal"/> to an integer type, a
+    /// <c>Nullable&lt;T&gt;</c> cast to its value type, and an unboxing. Each group would be reported without it.</summary>
+    [Test]
+    public Task ConversionsThatCanThrow_AfterTheFirstStatement_AreLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Conversions
+            {
+                public async Task Test(Vector3 v, double d, decimal m, float? maybe, object boxed)
+                {
+                    var step = 0;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(checked((int)d)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)(decimal)d).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((int)m).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)maybe).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)boxed).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The methods of <c>Math</c> and <c>MathF</c> that can throw, after the first statement: <c>Clamp</c>,
+    /// <c>Sign</c> of a <see langword="float"/>, <c>Round</c> with digits or a <c>MidpointRounding</c>, and <c>Abs</c> of
+    /// an <see langword="int"/>. An overload that does not take only <see langword="float"/> or <see langword="double"/>
+    /// values counts as one that can throw, as <c>Max</c> of two <see langword="int"/> values does. Each group would be
+    /// reported without it.</summary>
+    [Test]
+    public Task MathMethodsThatCanThrow_AfterTheFirstStatement_AreLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Methods
+            {
+                public async Task Test(Vector3 v, float f, float low, float high, int i, int j)
+                {
+                    var step = 0;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(Math.Clamp(f, low, high)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(MathF.Sign(f)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(MathF.Round(f, 2)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(MathF.Round(f, MidpointRounding.AwayFromZero)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(Math.Abs(i)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(Math.Max(i, j)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The reads that can throw, after the first statement: a member of a reference or a <c>Nullable&lt;T&gt;</c>
+    /// that the compiler's nullable analysis does not know to be not <see langword="null"/> (a nullable parameter, the
+    /// <c>Value</c> of a nullable vector without a check, a nullable field); a member of a reference declared without
+    /// nullable annotations, which nullable analysis takes to be not <see langword="null"/> without knowing it (a parameter
+    /// where annotations are off, a field of a type declared where they are off, as in an assembly built without them);
+    /// and, where nullable analysis is disabled, any member of a reference, and the <c>Value</c> of a
+    /// <c>Nullable&lt;T&gt;</c> even after a check of <c>HasValue</c>. Each group would be reported without it.</summary>
+    [Test]
+    public Task ReadsThatCanThrow_AfterTheFirstStatement_AreLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
+            #nullable disable
+            public sealed class Legacy
+            {
+                public Pose Child = new();
+            }
+            #nullable restore
+
+            public class Reads
+            {
+                private Pose? _maybe;
+
+                public async Task Test(Vector3 v, Position? other, Vector3? target)
+                {
+                    var step = 0;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo((float)other.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(target.Value.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(_maybe.Position.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+
+            #nullable disable annotations
+                public async Task Oblivious(Vector3 v, Pose pose)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(pose.Position.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            #nullable restore
+
+                public async Task Unannotated(Vector3 v, Legacy legacy)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(legacy.Child.Position.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+
+            #nullable disable
+                public async Task Disabled(Vector3 v, Pose pose, Vector3? maybe)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(pose.Position.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    if (maybe.HasValue)
+                    {
+                        await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                        await Assert.That(v.Y).IsEqualTo(maybe.Value.Y).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    }
+                }
+            #nullable restore
+            }
+            """, cancellationToken);
+
+    /// <summary>The expected values that cannot throw are reported after the first statement too: built-in operators on
+    /// <see langword="float"/> and <see langword="double"/> values, a division and a remainder by zero included, which give
+    /// infinity or NaN; integer operators other than <c>/</c> and <c>%</c> outside a <see langword="checked"/> context, and
+    /// a bitwise one inside it, on <see langword="int"/> and <see langword="nint"/> values; implicit numeric conversions,
+    /// explicit numeric ones to <see langword="float"/> or <see langword="double"/> (from <see langword="decimal"/> too,
+    /// and in a <see langword="checked"/> context), an unchecked explicit one to an integer type, and a cast to the same
+    /// type.</summary>
+    [Test]
+    public Task OperatorsAndConversionsThatCannotThrow_AfterTheFirstStatement_AreReported(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
+            public class Safe
+            {
+                public async Task Test(Vector3 v, Position p, float f, float zero, double d, int a, int b, nint n, long big, decimal m)
+                {
+                    var step = 0;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Z).IsEqualTo(1f / zero).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(f % zero).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(a + b * 2 - -a).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo((~a & b | a << 2) ^ checked(a & b)).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(n * 2).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(big).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo((float)(1.0 / d)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(checked((float)d)).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo((float)m).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo((int)d).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo((float)f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(+f).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(p.X).IsEqualTo(1.0).Within(1e-9);|}
+                    await Assert.That(p.Y).IsEqualTo((double)m).Within(1e-9);
+                    await Assert.That(p.Z).IsEqualTo(d * d).Within(1e-9);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The <see langword="float"/> and <see langword="double"/> overloads of the methods of <c>Math</c> and
+    /// <c>MathF</c> that cannot throw are reported after the first statement, every one of them, as are their arguments
+    /// converted to <see langword="double"/>.</summary>
+    [Test]
+    public Task MathMethodsThatCannotThrow_AfterTheFirstStatement_AreReported(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Safe
+            {
+                public async Task Test(Vector3 v, float f, double d, int i)
+                {
+                    var step = 0;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(MathF.Abs(f) + MathF.Acos(f) + MathF.Acosh(f) + MathF.Asin(f) + MathF.Asinh(f) + MathF.Atan(f) + MathF.Atan2(f, f) + MathF.Atanh(f) + MathF.BitDecrement(f) + MathF.BitIncrement(f) + MathF.Cbrt(f) + MathF.Ceiling(f) + MathF.CopySign(f, f) + MathF.Cos(f) + MathF.Cosh(f) + MathF.Exp(f) + MathF.Floor(f) + MathF.FusedMultiplyAdd(f, f, f)).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(MathF.IEEERemainder(f, f) + MathF.ILogB(f) + MathF.Log(f) + MathF.Log(f, 2f) + MathF.Log10(f) + MathF.Log2(f) + MathF.Max(f, f) + MathF.MaxMagnitude(f, f) + MathF.Min(f, f) + MathF.MinMagnitude(f, f) + MathF.Pow(f, f) + MathF.ReciprocalEstimate(f) + MathF.ReciprocalSqrtEstimate(f) + MathF.Round(f) + MathF.Sin(f) + MathF.Sinh(f) + MathF.Sqrt(f) + MathF.Tan(f) + MathF.Tanh(f) + MathF.Truncate(f)).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo((float)(Math.Abs(d) + Math.Abs(f) + Math.Acos(d) + Math.Acosh(d) + Math.Asin(d) + Math.Asinh(d) + Math.Atan(d) + Math.Atan2(d, d) + Math.Atanh(d) + Math.BitDecrement(d) + Math.BitIncrement(d) + Math.Cbrt(d) + Math.Ceiling(d) + Math.CopySign(d, d) + Math.Cos(d) + Math.Cosh(d) + Math.Exp(d) + Math.Floor(d) + Math.FusedMultiplyAdd(d, d, d))).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo((float)(Math.IEEERemainder(d, d) + Math.ILogB(d) + Math.Log(d) + Math.Log(d, 2.0) + Math.Log10(d) + Math.Log2(d) + Math.Max(d, d) + Math.Max(f, f) + Math.MaxMagnitude(d, d) + Math.Min(d, d) + Math.Min(f, f) + Math.MinMagnitude(d, d) + Math.Pow(d, d) + Math.ReciprocalEstimate(d) + Math.ReciprocalSqrtEstimate(d) + Math.Round(d) + Math.Sin(d) + Math.Sinh(d) + Math.Sqrt(i) + Math.Tan(d) + Math.Tanh(d) + Math.Truncate(d))).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The reads that cannot throw are reported after the first statement too: a member of a value type, of
+    /// <see langword="this"/> (implicit and explicit), of a static member, of a reference that nullable analysis knows to
+    /// be not <see langword="null"/> before the statements (a parameter or a local declared so, one checked, or one marked
+    /// with <c>!</c>, also in parentheses), and the <c>Value</c> of a <c>Nullable&lt;T&gt;</c> after a check of
+    /// <c>HasValue</c>.</summary>
+    [Test]
+    public Task ReadsThatCannotThrow_AfterTheFirstStatement_AreReported(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + Types + """
+            public class Reads
+            {
+                private readonly Pose _pose = new();
+                private Pose? _maybe;
+
+                public async Task Test(Vector3 v, Vector3 target, Pose pose, Position? other, Vector3? maybe)
+                {
+                    var step = 0;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(target.X).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(pose.Position.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(Pose.Origin.Position.Z).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(_pose.Position.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(this._pose.Position.Z).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo((float)other!.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo((_maybe!).Position.Z).Within(1e-3f);
+                    var copy = pose;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(copy.Position.Y).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    if (maybe.HasValue && other is not null)
+                    {
+                        {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);|}
+                        await Assert.That(v.Y).IsEqualTo(maybe.Value.Y).Within(1e-3f);
+                        await Assert.That(v.Z).IsEqualTo((float)other.Z).Within(1e-3f);
+                    }
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The first statement evaluates its expected value before any check, as the single assertion does, so that
+    /// value may throw: integer division, <c>Clamp</c>, the <c>Value</c> of a <c>Nullable&lt;T&gt;</c> without a check, an
+    /// operator on <see langword="decimal"/>, a <see langword="checked"/> cast to an integer type, in and out of the order
+    /// <c>X</c>, <c>Y</c>, <c>Z</c>. It must still be free of side effects.</summary>
+    [Test]
+    public Task ExpectedThatCanThrow_InTheFirstStatement_IsReported(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class First
+            {
+                public async Task Test(Vector3 v, int divisor, float f, Vector3? maybe, Queue<float> q, decimal m, double d)
+                {
+                    var step = 0;
+                    {|MATHA001:await Assert.That(v.Z).IsEqualTo(1 / divisor).Within(1e-3f);|}
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(Math.Clamp(f, 0f, 1f)).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.Y).IsEqualTo(maybe.Value.Y).Within(1e-3f);|}
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo((float)(m * m)).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(checked((int)d)).Within(1e-3f);|}
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(q.Dequeue()).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>What nullable analysis knows only from a statement of the group does not count: the single assertion may
+    /// evaluate a later statement's expected value before that statement's dereference. A dereference in the first
+    /// statement's expected value, out of the order <c>X</c>, <c>Y</c>, <c>Z</c>, and one in the tolerance, in that order,
+    /// each leave a later read of the same value alone; what a check before the statements tells counts.</summary>
+    [Test]
+    public Task ReadKnownOnlyFromAnEarlierStatement_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public sealed class Target
+            {
+                public float X, Y, Z, Tolerance;
+            }
+
+            public class Learned
+            {
+                public async Task InTheExpectedValue(Vector3 v, Target? target, int divisor)
+                {
+                    await Assert.That(v.Y).IsEqualTo(1 / divisor + target.Y).Within(1e-3f);
+                    await Assert.That(v.X).IsEqualTo(target.X).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(target.Z).Within(1e-3f);
+                }
+
+                public async Task InTheTolerance(Vector3 v, Target? s, int divisor)
+                {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(1 / divisor + s.Tolerance);
+                    await Assert.That(v.Y).IsEqualTo(s.Y).Within(1 / divisor + s.Tolerance);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1 / divisor + s.Tolerance);
+                }
+
+                public async Task CheckedBefore(Vector3 v, Target? target, int divisor)
+                {
+                    if (target is null)
+                    {
+                        return;
+                    }
+
+                    {|MATHA001:await Assert.That(v.Y).IsEqualTo(1 / divisor + target.Y).Within(1e-3f);|}
+                    await Assert.That(v.X).IsEqualTo(target.X).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(target.Z).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>C# evaluates arguments in the order they are written, so a first statement that passes the tolerance
+    /// before the expected value, by name, evaluates the tolerance first, where the single assertion evaluates it last.
+    /// When both can throw, the group is left alone; when only one of them can, or the expected value comes first, it is
+    /// reported.</summary>
+    [Test]
+    public Task NamedToleranceBeforeTheExpectedValue_BothCanThrow_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Named
+            {
+                public async Task Test(Vector3 v, int divisor, float t, float low, float high)
+                {
+                    var step = 0;
+                    await Assert.That(v.X).IsApproximatelyEqualTo(tolerance: Math.Clamp(t, low, high), expected: 1 / divisor);
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(2f, Math.Clamp(t, low, high));
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(3f, Math.Clamp(t, low, high));
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(expected: 1 / divisor, tolerance: Math.Clamp(t, low, high));|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(2f, Math.Clamp(t, low, high));
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(3f, Math.Clamp(t, low, high));
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(tolerance: Math.Clamp(t, low, high), expected: 1f);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(2f, Math.Clamp(t, low, high));
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(3f, Math.Clamp(t, low, high));
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(tolerance: t, expected: 1 / divisor);|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(2f, t);
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(3f, t);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>The rule does not look into other expected values, so they are left alone even in the first statement: a
+    /// conditional <c>?:</c>, a <c>??</c>, and a component of an array element.</summary>
+    [Test]
+    public Task ExpectedOfAnotherKind_IsLeftAlone(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Others
+            {
+                public async Task Test(Vector3 v, bool flag, float? maybe, Vector3[] points)
+                {
+                    var step = 0;
+                    await Assert.That(v.X).IsEqualTo(flag ? 1f : 2f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(maybe ?? 0f).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                    step++;
+                    await Assert.That(v.X).IsEqualTo(points[0].X).Within(1e-3f);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1e-3f);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1e-3f);
+                }
+            }
+            """, cancellationToken);
+
+    /// <summary>Every statement evaluates the tolerance, the first one before any check, as the single assertion does, so
+    /// a tolerance that can throw is reported: integer division, <c>Clamp</c>, the <c>Value</c> of a
+    /// <c>Nullable&lt;T&gt;</c> without a check.</summary>
+    [Test]
+    public Task ToleranceThatCanThrow_IsReported(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
+            public class Tolerances
+            {
+                public async Task Test(Vector3 v, int divisor, float t, float? maybe)
+                {
+                    var step = 0;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(1 / divisor);|}
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(1 / divisor);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(1 / divisor);
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsApproximatelyEqualTo(1f, Math.Clamp(t, 0f, 1f));|}
+                    await Assert.That(v.Y).IsApproximatelyEqualTo(2f, Math.Clamp(t, 0f, 1f));
+                    await Assert.That(v.Z).IsApproximatelyEqualTo(3f, Math.Clamp(t, 0f, 1f));
+                    step++;
+                    {|MATHA001:await Assert.That(v.X).IsEqualTo(1f).Within(maybe.Value);|}
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(maybe.Value);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(maybe.Value);
                 }
             }
             """, cancellationToken);
@@ -1038,20 +1555,29 @@ internal sealed class ComponentsAssertedOneByOneAnalyzerTests
         }
     }
 
-    /// <summary>A tolerance converted by a user-defined operator is left alone: the operator is a call, which the fix would
-    /// make once instead of once per component.</summary>
+    /// <summary>A tolerance converted by a user-defined operator, one that applies a user-defined operator, and one
+    /// converted from <see langword="dynamic"/> are left alone: each operator is a call, which the fix would make once
+    /// instead of once per component, and a conversion from <see langword="dynamic"/> can call one.</summary>
     [Test]
-    public Task ToleranceThroughAUserDefinedConversion_IsLeftAlone(CancellationToken cancellationToken)
+    public Task ToleranceThroughAUserDefinedOperatorOrConversion_IsLeftAlone(CancellationToken cancellationToken)
         => AnalyzerHarness.VerifyAsync(AnalyzerHarness.Usings + """
             public readonly struct Tolerance
             {
                 public static implicit operator float(Tolerance tolerance) => 1e-3f;
+
+                public static float operator -(Tolerance tolerance) => -1e-3f;
             }
 
             public class Conversions
             {
-                public async Task Test(Vector3 v, Tolerance tolerance)
+                public async Task Test(Vector3 v, Tolerance tolerance, dynamic d)
                 {
+                    await Assert.That(v.X).IsEqualTo(1f).Within(-(-tolerance));
+                    await Assert.That(v.Y).IsEqualTo(2f).Within(-(-tolerance));
+                    await Assert.That(v.Z).IsEqualTo(3f).Within(-(-tolerance));
+                    await Assert.That(v.X).IsEqualTo(1f).Within((float)d);
+                    await Assert.That(v.Y).IsEqualTo(2f).Within((float)d);
+                    await Assert.That(v.Z).IsEqualTo(3f).Within((float)d);
                     await Assert.That(v.X).IsEqualTo(1f).Within(tolerance);
                     await Assert.That(v.Y).IsEqualTo(2f).Within(tolerance);
                     await Assert.That(v.Z).IsEqualTo(3f).Within(tolerance);
