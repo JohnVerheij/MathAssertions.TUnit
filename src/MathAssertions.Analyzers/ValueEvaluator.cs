@@ -248,7 +248,10 @@ internal readonly struct ValueEvaluator
     /// <see cref="System.NullReferenceException"/>, and the <c>Value</c> of a <c>Nullable&lt;T&gt;</c> without one throws
     /// <see cref="System.InvalidOperationException"/>. Where nullable analysis is off it knows nothing; and a reference
     /// declared without annotations (where they are off, or in an assembly built without them) is oblivious: the analysis
-    /// reports it as not <see langword="null"/> without knowing it.</summary>
+    /// reports it as not <see langword="null"/> without knowing it. The flow state is otherwise taken as given, though the
+    /// analysis does not track everything: a value of an unannotated API stored in an annotated local, a local set to
+    /// <see langword="null"/> after a lambda that reads it is created, a field that a call sets to <see langword="null"/>
+    /// after a check.</summary>
     /// <param name="instance">The instance of a field or property read.</param>
     /// <returns>Whether it cannot.</returns>
     private bool IsNotNull(IOperation instance)

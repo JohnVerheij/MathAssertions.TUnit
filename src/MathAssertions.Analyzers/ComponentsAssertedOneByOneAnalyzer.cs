@@ -10,12 +10,12 @@ namespace MathAssertions.Analyzers;
 /// <summary>
 /// Reports <c>MATHA001</c> (info) on two or more consecutive statements of one block that assert the components of one
 /// value one by one, each <c>await Assert.That(R.C).IsEqualTo(e).Within(t);</c> or
-/// <c>await Assert.That(R.C).IsApproximatelyEqualTo(e, t);</c>, with the same receiver <c>R</c> (free of side effects,
-/// compared as written), the same tolerance <c>t</c> and a different component <c>C</c> each, when together they assert
-/// every component of <c>R</c>'s type: <c>X</c> and <c>Y</c> of a <c>Vector2</c>, <c>X</c>, <c>Y</c> and <c>Z</c> of a
-/// <c>Vector3</c>, <c>X</c>, <c>Y</c>, <c>Z</c> and <c>W</c> of a <c>Vector4</c> or a <c>Quaternion</c>, and those of
-/// another type whose <c>X</c>, <c>Y</c> and <c>Z</c> are <see langword="double"/> and that has no <c>W</c> or a
-/// <see langword="double"/> one. Every expected value is free of side effects (a constant, a read, or a built-in operator,
+/// <c>await Assert.That(R.C).IsApproximatelyEqualTo(e, t);</c> (or a static call of either method that passes the source
+/// first), with the same receiver <c>R</c> (free of side effects, compared as written), the same tolerance <c>t</c> and a
+/// different component <c>C</c> each, when together they assert every component of <c>R</c>'s type: <c>X</c> and
+/// <c>Y</c> of a <c>Vector2</c>, <c>X</c>, <c>Y</c> and <c>Z</c> of a <c>Vector3</c>, <c>X</c>, <c>Y</c>, <c>Z</c> and
+/// <c>W</c> of a <c>Vector4</c> or a <c>Quaternion</c>, and those of another type whose <c>X</c>, <c>Y</c> and <c>Z</c>
+/// are <see langword="double"/> and that has no <c>W</c> or a <see langword="double"/> one. Every expected value is free of side effects (a constant, a read, or a built-in operator,
 /// a conversion or a <c>Math</c> method on such values), as one assertion reads the value before it evaluates them, in
 /// another order; and every expected value but the first statement's cannot throw, as one assertion evaluates them all
 /// before it checks a component (see <see cref="ValueEvaluator"/>). A statement with a syntax error, a comment or a

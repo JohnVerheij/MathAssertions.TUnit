@@ -12,7 +12,8 @@ namespace MathAssertions.Analyzers;
 /// <summary>
 /// A statement that asserts one component of a value within a tolerance, in one of two forms:
 /// <c>await Assert.That(R.C).IsEqualTo(e).Within(t);</c> (TUnit) or
-/// <c>await Assert.That(R.C).IsApproximatelyEqualTo(e, t);</c> (MathAssertions' scalar overloads). <c>R</c> is free of side
+/// <c>await Assert.That(R.C).IsApproximatelyEqualTo(e, t);</c> (MathAssertions' scalar overloads), or a static call of
+/// either method that reads the source first (see <see cref="ReadsTheSourceFirst"/>). <c>R</c> is free of side
 /// effects (a local, a parameter, <see langword="this"/>, or a chain of fields and properties without arguments, a
 /// property getter taken to be free of side effects, as the .NET design guidelines require), <c>C</c> is <c>X</c>,
 /// <c>Y</c>, <c>Z</c> or <c>W</c>, and <c>t</c> has no side effects (see <see cref="ValueEvaluator"/>), so that one
@@ -107,6 +108,7 @@ internal sealed class ComponentAssertion
             || model.GetOperation(awaited, cancellationToken) is not IInvocationOperation assertion
             || Shape(assertion, symbols) is not (var source, var expected, var tolerance)
             || ReadSource(source, symbols) is not (var that, var receiver, var access)
+            || !ReadsTheSourceFirst(source, expected, tolerance)
             // Each statement evaluates the tolerance, the first one before any check, so it may throw, but the fix
             // evaluates it once.
             || new ValueEvaluator(model, symbols, statement.SpanStart, cancellationToken).Evaluate(tolerance) is Evaluation.HasSideEffects
@@ -126,6 +128,19 @@ internal sealed class ComponentAssertion
             expected,
             tolerance);
     }
+
+    /// <summary>Whether a statement reads its source, <c>Assert.That(R.C)</c>, before it evaluates the expected value and
+    /// the tolerance, as the single assertion reads <c>R</c> first. The extension form always does; a static call of
+    /// <c>IsEqualTo</c> or <c>IsApproximatelyEqualTo</c> does when it passes the source first, as C# evaluates arguments
+    /// in the order they are written. One that passes the expected value or the tolerance before the source, by name,
+    /// evaluates them first, so a read of <c>R</c> that throws (<c>maybe.Value</c> without a value) would take the place
+    /// of their exception.</summary>
+    /// <param name="source">The source.</param>
+    /// <param name="expected">The expected value.</param>
+    /// <param name="tolerance">The tolerance.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool ReadsTheSourceFirst(IOperation source, IOperation expected, IOperation tolerance)
+        => source.Syntax.SpanStart < expected.Syntax.SpanStart && source.Syntax.SpanStart < tolerance.Syntax.SpanStart;
 
     /// <summary>Whether trivia is only white space and line ends.</summary>
     /// <param name="trivia">The trivia.</param>

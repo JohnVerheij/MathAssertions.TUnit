@@ -141,6 +141,33 @@ internal sealed class ComponentsAssertedOneByOneCodeFixTests
                 """,
             cancellationToken);
 
+    /// <summary>A static call that passes the source first becomes the extension form, which reads the value first as
+    /// well.</summary>
+    [Test]
+    public Task StaticCall_BecomesTheExtensionForm(CancellationToken cancellationToken)
+        => AnalyzerHarness.VerifyFixAsync(
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector3 v)
+                    {
+                        {|MATHA001:await ScalarAssertions.IsApproximatelyEqualTo(Assert.That(v.X), 1f, 1e-3f);|}
+                        await FloatEqualsAssertionExtensions.IsEqualTo(source: Assert.That(v.Y), expected: 2f).Within(1e-3f);
+                        await Assert.That(v.Z).IsApproximatelyEqualTo(3f, 1e-3f);
+                    }
+                }
+                """,
+            AnalyzerHarness.Usings + """
+                public class Fix
+                {
+                    public async Task Test(Vector3 v)
+                    {
+                        await Assert.That(v).IsApproximatelyEqualTo(new Vector3(1f, 2f, 3f), 1e-3f);
+                    }
+                }
+                """,
+            cancellationToken);
+
     /// <summary>A group with an expected value that can throw after the first statement gets no fix, even for a diagnostic
     /// left from an earlier analysis: the single assertion would evaluate it before the check of the first statement, so
     /// a <see langword="catch"/> around the statements would turn their failure into a pass.</summary>
