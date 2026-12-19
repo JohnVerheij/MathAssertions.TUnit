@@ -82,7 +82,7 @@ This library replaces both with a single fluent DSL that auto-imports alongside 
 dotnet add package MathAssertions.TUnit
 ```
 
-**Requirements:** TUnit 1.95.7 or later, .NET 10 or .NET 11. `MathAssertions` (the framework-agnostic core) and TUnit's runtime + assertion deps come transitively. The package is AOT-compatible, trimmable, and uses no runtime reflection in the assertion path.
+**Requirements:** TUnit 1.95.8 or later, .NET 10 or .NET 11. `MathAssertions` (the framework-agnostic core) and TUnit's runtime + assertion deps come transitively. The package is AOT-compatible, trimmable, and uses no runtime reflection in the assertion path.
 
 ## Package layout
 
