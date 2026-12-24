@@ -1,7 +1,7 @@
 - name: Home
   href: index.md
 - name: API
-  href: api/MathAssertions.html
+  href: api/MathAssertions.yml
 - name: CHANGELOG
   href: changelog.md
 - name: Conventions
