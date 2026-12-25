@@ -16,7 +16,7 @@
     <IsPackable>false</IsPackable>
     <IsPublishable>false</IsPublishable>
     <!-- The version of the package that ships it, as for the analyzer. -->
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <IsRoslynComponent>true</IsRoslynComponent>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Symbols inside the DLL, as for the analyzer: it ships outside lib/. -->
