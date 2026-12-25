@@ -20,10 +20,11 @@ jobs:
     # Shared family CI: build, tests with coverage, license gate, pack, smoke test against the packed
     # package, Native AOT gate. See https://github.com/JohnVerheij/assertions-ci for the inputs and the
     # repository contract.
-    uses: JohnVerheij/assertions-ci/.github/workflows/package-ci.yml@cd00ff4da9ba37c056bfac3d5a44a7bddbb47b46 # v1.15.0
+    uses: JohnVerheij/assertions-ci/.github/workflows/package-ci.yml@f5156f570a9b5b5990e15597ef84b38ae43f4f10 # trial of 1.16.0
     with:
       package: MathAssertions
       readme-samples: enforce
+      test-linux-arm: true
     permissions:
       contents: read
       id-token: write   # Codecov upload through OIDC
