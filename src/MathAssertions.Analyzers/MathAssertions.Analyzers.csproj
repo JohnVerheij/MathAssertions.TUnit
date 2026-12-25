@@ -18,7 +18,7 @@
     <IsPublishable>false</IsPublishable>
     <!-- The version of the package that ships it, so that each release has an assembly identity of its own: a compiler
          server or an IDE that has loaded one release's analyzers does not take another release's for them. -->
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
