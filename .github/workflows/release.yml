@@ -19,10 +19,16 @@ jobs:
     # Shared family release build: every CI gate on the exact packages that ship, plus the version gate,
     # release notes, SBOM, VEX and SHA256SUMS. It can only read the repository, so build and test code never
     # runs next to a publishing credential. See https://github.com/JohnVerheij/assertions-ci.
-    uses: JohnVerheij/assertions-ci/.github/workflows/package-ci.yml@cd00ff4da9ba37c056bfac3d5a44a7bddbb47b46 # v1.15.0
+    uses: JohnVerheij/assertions-ci/.github/workflows/package-ci.yml@46a4e6d9a5576d077792c22d0ca2ffb074806e88 # v2.0.0
     with:
       package: MathAssertions
+      # The analyzers ship inside a package, packed by path from their own builds.
+      expected-package-files: |
+        analyzers/dotnet/cs/MathAssertions.Analyzers.dll
+        analyzers/dotnet/cs/MathAssertions.CodeFixes.dll
       readme-samples: enforce
+      test-macos-arm64: true   # floating-point results can differ on an ARM processor
+      test-linux-arm64: true   # the same, on Linux
       release: true
     permissions:
       contents: read
@@ -35,7 +41,7 @@ jobs:
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30   # when GitHub is busy, each of the seven reads of the tag check can take almost three minutes
     permissions:
       contents: write       # GitHub release
       id-token: write       # NuGet Trusted Publishing and Sigstore signing
@@ -45,7 +51,7 @@ jobs:
       url: https://www.nuget.org/packages/MathAssertions.TUnit/
     steps:
       - name: Publish
-        uses: JohnVerheij/assertions-ci/.github/actions/package-publish@cd00ff4da9ba37c056bfac3d5a44a7bddbb47b46 # v1.15.0
+        uses: JohnVerheij/assertions-ci/.github/actions/package-publish@46a4e6d9a5576d077792c22d0ca2ffb074806e88 # v2.0.0
         with:
           package: MathAssertions
           version: ${{ needs.build.outputs.version }}
