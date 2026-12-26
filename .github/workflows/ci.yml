@@ -20,10 +20,15 @@ jobs:
     # Shared family CI: build, tests with coverage, license gate, pack, smoke test against the packed
     # package, Native AOT gate. See https://github.com/JohnVerheij/assertions-ci for the inputs and the
     # repository contract.
-    uses: JohnVerheij/assertions-ci/.github/workflows/package-ci.yml@cd00ff4da9ba37c056bfac3d5a44a7bddbb47b46 # v1.15.0
+    uses: JohnVerheij/assertions-ci/.github/workflows/package-ci.yml@9374f1bface7ca7a41c86bfd88734a2a393e6154 # trial of 2.0.0
     with:
       package: MathAssertions
       readme-samples: enforce
+      expected-package-files: |
+        analyzers/dotnet/cs/MathAssertions.Analyzers.dll
+        analyzers/dotnet/cs/MathAssertions.CodeFixes.dll
+      test-macos-arm64: true
+      test-linux-arm64: true
     permissions:
       contents: read
       id-token: write   # Codecov upload through OIDC
