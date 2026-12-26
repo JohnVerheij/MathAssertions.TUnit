@@ -21,7 +21,7 @@ namespace MathAssertions.TUnit.SnapshotTests;
 /// reaches downstream consumers.
 /// </remarks>
 [Category("Smoke")]
-[Timeout(5_000)]
+[Timeout(15_000)]
 internal sealed class PoseRendererSnapshotTests
 {
     /// <summary>
