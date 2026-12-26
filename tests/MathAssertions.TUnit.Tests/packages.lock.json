@@ -229,13 +229,13 @@
       "mathassertions.codefixes": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions.Analyzers": "[0.8.0, )"
+          "MathAssertions.Analyzers": "[0.8.1, )"
         }
       },
       "mathassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions": "[0.8.0, )",
+          "MathAssertions": "[0.8.1, )",
           "TUnit.Assertions": "[1.95.10, )",
           "TUnit.Core": "[1.95.10, )"
         }
@@ -497,13 +497,13 @@
       "mathassertions.codefixes": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions.Analyzers": "[0.8.0, )"
+          "MathAssertions.Analyzers": "[0.8.1, )"
         }
       },
       "mathassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions": "[0.8.0, )",
+          "MathAssertions": "[0.8.1, )",
           "TUnit.Assertions": "[1.95.10, )",
           "TUnit.Core": "[1.95.10, )"
         }
