@@ -38,13 +38,13 @@
       },
       "SnapshotAssertions.TUnit": {
         "type": "Direct",
-        "requested": "[0.11.0, )",
-        "resolved": "0.11.0",
-        "contentHash": "oXp3w7in1nWa4Jhj2KpK4q30xOFITUIrFJaQjWKRs1/z/+XGkd3Bi0sllzZKfpRd0GFYDNxCciAJaYSHkJP7Mg==",
+        "requested": "[0.12.0, )",
+        "resolved": "0.12.0",
+        "contentHash": "DgNdA2OyQFBtpU6wefCpTdNRbtejXVnahHD4fr4IDdmeGN5T6fja3RNSJ8D82S/goYI9W8s72q+4dNdF2B7MBA==",
         "dependencies": {
-          "SnapshotAssertions": "0.11.0",
-          "TUnit.Assertions": "1.87.12",
-          "TUnit.Core": "1.87.12"
+          "SnapshotAssertions": "0.12.0",
+          "TUnit.Assertions": "1.95.10",
+          "TUnit.Core": "1.95.10"
         }
       },
       "SonarAnalyzer.CSharp": {
@@ -138,8 +138,8 @@
       },
       "SnapshotAssertions": {
         "type": "Transitive",
-        "resolved": "0.11.0",
-        "contentHash": "ivmy6JIBDEeREkfKQgigZHWhA67fTRuxpKe5lH93+k3Rq29+yNYJt37IObtXXfhjHK47Hj4Q1mVXCezYzmuDEw=="
+        "resolved": "0.12.0",
+        "contentHash": "79jdjXne2cSU40WNu8VfPQPbjE+zXk/CyvDX78mLj67UDW94cdZTNLxTEhtYQtfpsqFxzTnkEyIZuNRNCsLwQg=="
       },
       "System.CodeDom": {
         "type": "Transitive",
@@ -227,13 +227,13 @@
       },
       "SnapshotAssertions.TUnit": {
         "type": "Direct",
-        "requested": "[0.11.0, )",
-        "resolved": "0.11.0",
-        "contentHash": "oXp3w7in1nWa4Jhj2KpK4q30xOFITUIrFJaQjWKRs1/z/+XGkd3Bi0sllzZKfpRd0GFYDNxCciAJaYSHkJP7Mg==",
+        "requested": "[0.12.0, )",
+        "resolved": "0.12.0",
+        "contentHash": "DgNdA2OyQFBtpU6wefCpTdNRbtejXVnahHD4fr4IDdmeGN5T6fja3RNSJ8D82S/goYI9W8s72q+4dNdF2B7MBA==",
         "dependencies": {
-          "SnapshotAssertions": "0.11.0",
-          "TUnit.Assertions": "1.87.12",
-          "TUnit.Core": "1.87.12"
+          "SnapshotAssertions": "0.12.0",
+          "TUnit.Assertions": "1.95.10",
+          "TUnit.Core": "1.95.10"
         }
       },
       "SonarAnalyzer.CSharp": {
@@ -327,8 +327,8 @@
       },
       "SnapshotAssertions": {
         "type": "Transitive",
-        "resolved": "0.11.0",
-        "contentHash": "ivmy6JIBDEeREkfKQgigZHWhA67fTRuxpKe5lH93+k3Rq29+yNYJt37IObtXXfhjHK47Hj4Q1mVXCezYzmuDEw=="
+        "resolved": "0.12.0",
+        "contentHash": "79jdjXne2cSU40WNu8VfPQPbjE+zXk/CyvDX78mLj67UDW94cdZTNLxTEhtYQtfpsqFxzTnkEyIZuNRNCsLwQg=="
       },
       "System.CodeDom": {
         "type": "Transitive",
