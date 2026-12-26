@@ -23,7 +23,13 @@ jobs:
     uses: JohnVerheij/assertions-ci/.github/workflows/package-ci.yml@46a4e6d9a5576d077792c22d0ca2ffb074806e88 # v2.0.0
     with:
       package: MathAssertions
+      # The analyzers ship inside a package, packed by path from their own builds.
+      expected-package-files: |
+        analyzers/dotnet/cs/MathAssertions.Analyzers.dll
+        analyzers/dotnet/cs/MathAssertions.CodeFixes.dll
       readme-samples: enforce
+      test-macos-arm64: true   # floating-point results can differ on an ARM processor
+      test-linux-arm64: true   # the same, on Linux
     permissions:
       contents: read
       id-token: write   # Codecov upload through OIDC
