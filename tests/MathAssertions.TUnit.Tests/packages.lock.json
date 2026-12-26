@@ -10,9 +10,9 @@
       },
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.362, )",
-        "resolved": "3.0.362",
-        "contentHash": "/HeB5mHXr5oL0TjU/96jCDMh7KDNrmxJQbSSeActdpv+4wK6NfB+HPwEXPAr5fG44V/3BYm3VdjTJXYPwvyORQ=="
+        "requested": "[3.0.363, )",
+        "resolved": "3.0.363",
+        "contentHash": "w7zFwgmsRGO9PIBgwt3w/PxH4xJR9L8GwdfJ14gvaFeKPqbkYXzf1P3sMUYZnfsxklnBcDtE1C09cIJHiyHu2A=="
       },
       "Microsoft.CodeAnalysis.CSharp.Workspaces": {
         "type": "Direct",
@@ -229,13 +229,13 @@
       "mathassertions.codefixes": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions.Analyzers": "[0.8.0, )"
+          "MathAssertions.Analyzers": "[0.8.1, )"
         }
       },
       "mathassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions": "[0.8.0, )",
+          "MathAssertions": "[0.8.1, )",
           "TUnit.Assertions": "[1.95.10, )",
           "TUnit.Core": "[1.95.10, )"
         }
@@ -278,9 +278,9 @@
       },
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.362, )",
-        "resolved": "3.0.362",
-        "contentHash": "/HeB5mHXr5oL0TjU/96jCDMh7KDNrmxJQbSSeActdpv+4wK6NfB+HPwEXPAr5fG44V/3BYm3VdjTJXYPwvyORQ=="
+        "requested": "[3.0.363, )",
+        "resolved": "3.0.363",
+        "contentHash": "w7zFwgmsRGO9PIBgwt3w/PxH4xJR9L8GwdfJ14gvaFeKPqbkYXzf1P3sMUYZnfsxklnBcDtE1C09cIJHiyHu2A=="
       },
       "Microsoft.CodeAnalysis.CSharp.Workspaces": {
         "type": "Direct",
@@ -497,13 +497,13 @@
       "mathassertions.codefixes": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions.Analyzers": "[0.8.0, )"
+          "MathAssertions.Analyzers": "[0.8.1, )"
         }
       },
       "mathassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "MathAssertions": "[0.8.0, )",
+          "MathAssertions": "[0.8.1, )",
           "TUnit.Assertions": "[1.95.10, )",
           "TUnit.Core": "[1.95.10, )"
         }
