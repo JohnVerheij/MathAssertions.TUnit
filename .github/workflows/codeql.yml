@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   codeql:
-    uses: JohnVerheij/assertions-ci/.github/workflows/package-codeql.yml@46a4e6d9a5576d077792c22d0ca2ffb074806e88 # v2.0.0
+    uses: JohnVerheij/assertions-ci/.github/workflows/package-codeql.yml@a224d5906037b2b24e808becbef67d2337ee4412 # v2.1.0-trial
     permissions:
       contents: read           # checkout + build
       security-events: write   # upload CodeQL results to code scanning
